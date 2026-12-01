@@ -55,7 +55,9 @@
 .below-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
 .below-row>.panel.hidden{display:none}
 .log-col{display:flex;flex-direction:column;gap:10px;min-width:0}
-.log-col .panel.hidden{display:none}
+.log-col .panel.hidden,.form-slot .panel.hidden{display:none}
+.form-slot{display:flex;flex-direction:column;gap:10px}
+.form-slot:empty,.form-slot:not(:has(.panel:not(.hidden))){display:none}
 .log-col .suggestions{max-height:240px}
 /* 탈락해서 공개된 카드 */
 .open-box>b small{margin-left:6px;color:#cdbfe0;font-weight:400;font-size:12px}
@@ -331,7 +333,8 @@
 .wheel-pointer{position:absolute;top:-10px;left:50%;z-index:2;width:0;height:0;margin-left:-12px;border-left:12px solid transparent;border-right:12px solid transparent;border-top:24px solid #1d1c1d;filter:drop-shadow(0 2px 2px #0005)}
 .roulette-order{display:grid;gap:6px;margin:14px 0 0;padding:0;list-style:none;text-align:left}
 .roulette-order:empty{display:none}
-.roulette-order li{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:10px;background:#f4f1f5;color:#1d1c1d;font-weight:700;animation:clue-toast .3s ease both}
+.roulette-order li{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:10px;background:#f4f1f5;color:#1d1c1d;font-weight:700;visibility:hidden}
+.roulette-order.shown li{visibility:visible;animation:clue-toast .3s ease both}
 .roulette-order li.first{background:#fff4d1;box-shadow:inset 0 0 0 2px #ecb22e}
 .roulette-order li i{flex:0 0 26px;height:26px;display:grid;place-items:center;border-radius:50%;background:#4a154b;color:#fff;font-style:normal;font-size:13px}
 .roulette-order li small{margin-left:auto;color:#616061;font-weight:400}

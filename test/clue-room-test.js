@@ -668,6 +668,7 @@ const state = (g, name) => g.room.stateFor(g.id(name));
   const skipFirst = skip.room._debug().seats[0];
   finishGame(skip);
   skip.room.setReady(skipFirst.id, false);
+  check('지난 판 첫 순서가 준비를 풀면 로비 안내(previousFirst)도 사라진다', skip.room.stateFor(skipFirst.id).previousFirst === null);
   const restId = skip.dbg.seats.find((x) => x.id !== skipFirst.id).id;
   check('지난 판 첫 순서가 준비를 풀어 빠지면 나머지 둘로 시작하고 순서 제한은 없다', skip.room.begin(restId) === null && skip.room._debug().seats.length === 2 && !skip.room._debug().seats.some((x) => x.id === skipFirst.id));
   skip.room.dispose();
