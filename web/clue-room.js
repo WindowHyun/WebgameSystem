@@ -923,7 +923,8 @@ function createClueRoom(options) {
       lastHintDraw,
       lastAccusation, // 고발이 맞았는지 틀렸는지(모두에게 알림으로 띄운다)
       roulette: phase === 'playing' ? roulette : null, // 이번 판 순서를 정한 룰렛(화면이 돌려 보여 준다)
-      previousFirst: rouletteOrder && lastFirstId && find(lastFirstId) ? { id: lastFirstId, nickname: find(lastFirstId).nickname } : null, // 다음 판 첫 순서에서 빠질 사람
+      // 다음 판 첫 순서에서 빠질 사람. 그 사람이 준비하지 않았으면(다음 판에 안 뛰면) 제한이 없으니 알리지 않는다.
+      previousFirst: rouletteOrder && lastFirstId && find(lastFirstId) && find(lastFirstId).ready ? { id: lastFirstId, nickname: find(lastFirstId).nickname } : null,
       // 이번 판의 모든 추측(오래된 것부터). 내 추측·남의 추측을 따로 보는 화면이 쓴다.
       suggestions: suggestionLog.map((x) => ({ seq: x.seq, byId: x.byId, suspect: x.suspect, weapon: x.weapon, room: x.room, shownBy: x.shownBy, resolved: x.resolved })),
       history: history.slice(-14),

@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="stylesheet" href="poker.css?v=5">
   <link rel="stylesheet" href="responsive-fixes.css?v=8">
-  <link rel="stylesheet" href="clue.css?v=37">
+  <link rel="stylesheet" href="clue.css?v=42">
 </head>
 <body class="poker-page clue-page">
   <div id="app">
@@ -81,6 +81,7 @@
                   <button id="end" class="secondary">차례 끝내기</button>
                   </div>
                   </section>
+                  <div id="form-slot" class="form-slot"></div>
                   <div class="below-row">
                     <div id="hand-box" class="panel hidden"><b>내 카드</b><div id="hand" class="clue-hand"></div></div>
                     <div id="hint-box" class="panel hint-box"><b>힌트 카드 <small id="hint-count"></small></b><div id="hint-cards" class="hint-cards"></div><p class="hint-help">복도의 ★ 칸에서 이동을 마치면 힌트 카드를 한 장 뽑습니다.</p></div>
@@ -93,7 +94,13 @@
                   <div id="dice" class="dice" role="group" aria-label="주사위"></div>
                   <div id="dice-note" class="dice-note"></div>
                 </div>
-                <div id="notebook" class="panel notebook"></div>
+                <section id="notebook-box" class="panel notebook" aria-label="추리 노트">
+                  <button type="button" id="nb-fold" class="nb-head" aria-expanded="true" aria-controls="nb-body" title="칸을 누르면 ✕(아님) → ?(의심) → ✓(유력) 순으로 바뀝니다. 내 카드와 보여 준 카드는 자동으로 ✕가 됩니다."><b>추리 노트</b><span id="nb-fold-text" class="nb-fold-text">접기</span></button>
+                  <div id="nb-body">
+                    <div id="notebook"></div>
+                    <label class="memo"><span>내 메모 <small>나만 볼 수 있어요 · 이 창에만 저장</small></span><textarea id="memo" rows="4" maxlength="2000" placeholder="떠오르는 추리를 적어 두세요. 다른 사람에게는 보이지 않습니다."></textarea></label>
+                  </div>
+                </section>
               </div>
             </div>
           </div>
@@ -115,7 +122,7 @@
   <div id="toasts" aria-live="polite"></div>
   <div id="error" role="alert"></div>
   <script src="game-socket.js?v=3"></script><script src="join-next.js?v=1"></script>
-  <script src="clue.js?v=33"></script>
+  <script src="clue.js?v=35"></script>
   <script src="mobile.js?v=4"></script>
   <script src="cover.js?v=14"></script>
 </body>

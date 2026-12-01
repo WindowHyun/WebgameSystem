@@ -8,6 +8,8 @@
   var NAME_KEY = 'game-portal-nickname';
   var TOKEN_KEY = 'clue-game-token';
   var NOTES_KEY = 'clue-notes';
+  var MEMO_KEY = 'clue-memo';           // 내 메모(서버로 보내지 않고 이 창에만 둔다)
+  var FOLD_KEY = 'clue-notebook-folded'; // 추리 노트를 접어 두었는지
   var nickname = sessionStorage.getItem(NAME_KEY);
   if (!nickname) { location.href = '/'; return; }
 
@@ -25,6 +27,7 @@
   var logFilter = 'all';   // 추리 기록 보기: all | mine | others
   var rouletteSeen = null;   // 마지막으로 보여 준 룰렛 번호(접속·새로고침 때 이미 끝난 룰렛은 다시 돌리지 않는다)
   var rouletteTimers = [];
+  var spinning = false;     // 룰렛이 아직 도는 중(멈추기 전에는 화면 어디에도 첫 차례를 드러내지 않는다)
   var showingDisprove = false; // 카드 보여 주기 패널이 이미 떠 있었는지(처음 뜰 때만 화면을 옮긴다)
   var seenCount = null;    // 지금까지 받은 카드 수(새로 받았을 때만 팝업을 띄운다. 접속·재접속 때는 띄우지 않는다)
 
@@ -201,7 +204,7 @@
       if (!at) return;
       var seat = seatBySuspect[s.key];
       var mine = state.you && state.you.suspect === s.key;
-      var turn = seat && state.phase === 'playing' && seat.id === state.waitingId;
+      var turn = !spinning && seat && state.phase === 'playing' && seat.id === state.waitingId;
       var p = at.room ? place(slots[at.room]) : { x: at.x * CELL + CELL / 2, y: at.y * CELL + CELL / 2 };
       var ring = '';
       if (turn) ring = '<circle class="turn-ring" cx="' + p.x + '" cy="' + p.y + '" r="15" fill="none" stroke="#ecb22e" stroke-width="3"/>';
@@ -257,6 +260,16 @@
       var saved = JSON.parse(sessionStorage.getItem(NOTES_KEY) || 'null');
       if (saved && saved.sig === sig && saved.marks) marks = saved.marks;
     } catch (e) { marks = {}; }
+    // 메모도 노트처럼 판마다 새로 쓴다(같은 판이면 새로고침해도 남는다).
+    var text = '';
+    try {
+      var memo = JSON.parse(sessionStorage.getItem(MEMO_KEY) || 'null');
+      if (memo && memo.sig === sig && typeof memo.text === 'string') text = memo.text;
+    } catch (e) { text = ''; }
+    if ($('memo').value !== text) $('memo').value = text;
+  }
+  function saveMemo() {
+    try { sessionStorage.setItem(MEMO_KEY, JSON.stringify({ sig: marksSig, text: $('memo').value })); } catch (e) { /* 저장 실패는 무시 */ }
   }
   function saveMarks() {
     try { sessionStorage.setItem(NOTES_KEY, JSON.stringify({ sig: marksSig, marks: marks })); } catch (e) { /* 저장 실패는 무시 */ }
@@ -285,7 +298,7 @@
         return '<tr class="' + cls + '"><td class="label">' + escapeHtml(item.label) + '</td>' + markCell + '<td class="note">' + note + '</td></tr>';
       }).join('') + '</table>';
     }
-    return '<b>추리 노트</b><div class="nb-grid">' + rows('범인', state.suspects) + rows('흉기', state.weapons) + rows('장소', state.rooms) + '</div>'
+    return '<div class="nb-grid">' + rows('범인', state.suspects) + rows('흉기', state.weapons) + rows('장소', state.rooms) + '</div>'
       + '<p class="hint">칸을 누르면 ✕(아님) → ?(의심) → ✓(유력) 순으로 바뀝니다. 내 카드와 보여 준 카드는 자동으로 ✕가 되고, 누가 카드를 보여 주면 그 추측의 나머지 카드는 자동으로 ?가 됩니다.</p>';
   }
 
@@ -388,6 +401,7 @@
     rouletteTimers.forEach(clearTimeout);
     rouletteTimers = [];
     $('roulette').classList.add('hidden');
+    if (spinning) { spinning = false; if (state) render(); }
   }
   function sector(i, count, radius) {
     var a = 360 / count;
@@ -409,7 +423,12 @@
     }).join('');
     $('wheel').innerHTML = '<g class="spinner" id="wheel-spin">' + parts + '<circle r="9" fill="#1d1c1d" stroke="#fff" stroke-width="2"/></g>';
     $('roulette-title').textContent = '룰렛으로 순서를 정하는 중…';
-    $('roulette-order').innerHTML = '';
+    // 목록 자리를 처음부터 잡아 두고(멈출 때 카드가 커지며 바퀴가 밀리지 않게) 멈춘 뒤에 보이게 한다.
+    var order = $('roulette-order');
+    order.classList.remove('shown');
+    order.innerHTML = r.order.map(function (item, i) {
+      return '<li' + (i === 0 ? ' class="first"' : '') + '><i>' + (i + 1) + '</i>' + escapeHtml(item.nickname) + '<small>' + escapeHtml(suspectLabel(item.suspect)) + '</small></li>';
+    }).join('');
     $('roulette').classList.remove('hidden');
     $('roulette-ok').focus();
 
@@ -417,14 +436,15 @@
     var jitter = (((r.seq * 37) % 9) - 4) / 10 * a * 0.8; // 칸 한가운데가 아니라 조금 비껴서 서게(모두의 화면이 같게 번호로 정한다)
     var finalDeg = 360 * 4 - a / 2 + jitter;
     var spin = $('wheel-spin');
-    var spinMs = Math.max(600, Math.min(3600, leftMs - 1400));
+    // 멈춘 뒤 순서를 읽을 시간(약 2.6초)을 남기고 돈다.
+    var spinMs = Math.max(600, Math.min(3600, leftMs - 2600));
     var still = reducedMotion();
     function reveal() {
       $('roulette-title').textContent = first.nickname + '님이 첫 순서입니다!';
-      $('roulette-order').innerHTML = r.order.map(function (item, i) {
-        return '<li' + (i === 0 ? ' class="first"' : '') + '><i>' + (i + 1) + '</i>' + escapeHtml(item.nickname) + '<small>' + escapeHtml(suspectLabel(item.suspect)) + '</small></li>';
-      }).join('');
+      order.classList.add('shown');
+      if (spinning) { spinning = false; render(); }
     }
+    spinning = !still;
     if (still) {
       spin.style.transform = 'rotate(' + finalDeg + 'deg)';
       reveal();
@@ -436,7 +456,7 @@
       spin.style.transform = 'rotate(' + finalDeg + 'deg)';
       rouletteTimers.push(setTimeout(reveal, spinMs + 150));
     }
-    rouletteTimers.push(setTimeout(closeRoulette, Math.max(leftMs, spinMs + 1500)));
+    rouletteTimers.push(setTimeout(closeRoulette, Math.max(leftMs, spinMs + 2800)));
   }
   function checkRoulette() {
     var r = state.roulette;
@@ -603,7 +623,6 @@
     populate();
     document.body.dataset.phase = state.phase;
     var you = state.you;
-    document.body.dataset.myturn = you.myTurn || you.disprove ? '1' : '';
     var playing = state.phase === 'playing';
     var lobby = !playing;
     $('phase').textContent = PHASE[state.phase] || state.phase;
@@ -615,13 +634,14 @@
     checkHintDraw();
     checkPeeked();
     checkRoulette();
+    document.body.dataset.myturn = !spinning && (you.myTurn || you.disprove) ? '1' : '';
 
     renderPicks();
     var showGame = state.board.length > 0 && (playing || !!state.result);
     $('rules').classList.toggle('hidden', showGame);
     $('game-view').classList.toggle('hidden', !showGame);
     $('lobby').classList.toggle('hidden', !lobby);
-    $('turn-controls').classList.toggle('hidden', !(playing && you.inGame && !you.eliminated && you.myTurn));
+    $('turn-controls').classList.toggle('hidden', !(playing && !spinning && you.inGame && !you.eliminated && you.myTurn));
     $('ready').textContent = you.ready ? '준비 취소' : '준비';
     $('start').disabled = !state.canStart;
 
@@ -630,12 +650,13 @@
     var waitName = nameOfId(state.waitingId);
     var message;
     if (playing) {
-      if (!you.inGame) message = '진행 중인 게임을 구경하고 있습니다. 다음 게임부터 참여할 수 있습니다.';
+      if (spinning) message = '룰렛으로 차례 순서를 정하는 중입니다.';
+      else if (!you.inGame) message = '진행 중인 게임을 구경하고 있습니다. 다음 게임부터 참여할 수 있습니다.';
       else if (you.disprove) message = '보여 줄 카드를 골라 주세요.';
       else if (state.step === 'disprove') message = waitName + '님이 보여 줄 카드를 고르는 중입니다.';
       else if (you.eliminated) message = '고발이 틀려 탈락했습니다. 가진 카드는 모두 공개됐고, 이제 판을 지켜보기만 할 수 있습니다.';
       else if (you.myTurn) {
-        if (state.step === 'start') message = '내 차례입니다. 주사위를 굴리세요. (' + state.autoRollSec + '초 안에 굴리지 않으면 서버가 대신 굴려 가까운 방으로 가서 추측합니다)' + (you.canPassage ? ' 비밀 통로로 바로 건너갈 수도 있습니다.' : '') + (you.canAccuse ? ' 정답 봉투 방에 있어 바로 고발할 수도 있습니다.' : '') + (you.canSuggest ? ' 불려 온 방이라 굴리지 않고 바로 추측해도 됩니다.' : '');
+        if (state.step === 'start') message = '내 차례입니다. 주사위를 굴리세요. (남은 시간 안에 굴리지 않으면 서버가 대신 굴려 가까운 방으로 가서 추측합니다)' + (you.canPassage ? ' 비밀 통로로 바로 건너갈 수도 있습니다.' : '') + (you.canAccuse ? ' 정답 봉투 방에 있어 바로 고발할 수도 있습니다.' : '') + (you.canSuggest ? ' 불려 온 방이라 굴리지 않고 바로 추측해도 됩니다.' : '');
         else if (state.step === 'move') message = '최대 ' + state.moveLeft + '칸 이동할 수 있습니다. 초록색 칸이나 방을 눌러 이동하거나, 움직이지 않으려면 "제자리에 있기"를 누르세요.' + (you.reach && !you.reach.cells.length && !you.reach.rooms.length ? ' 갈 수 있는 곳이 없습니다. 차례를 끝내세요.' : '');
         else if (state.step === 'suggest') message = '방에 들어왔습니다. 범인과 흉기를 골라 추측하세요.';
         else if (you.canExtraSuggest) message = '추리가 끝났습니다. "추리 한 번 더" 카드를 쓸 수 있습니다. 쓰지 않으면 차례를 끝내세요.';
@@ -661,12 +682,12 @@
       else if (lobby) status = p.ready ? '준비' : '대기';
       else if (!p.inGame) status = '구경';
       else if (seat && seat.eliminated) status = '탈락';
-      else status = p.id === state.waitingId ? '차례' : '대기';
+      else status = !spinning && p.id === state.waitingId ? '차례' : '대기';
       var piece = seat ? '<small>' + escapeHtml(suspectLabel(seat.suspect)) + (seat.eliminated ? ' · 탈락(카드 공개)' : ' · 카드 ' + seat.cards + '장' + (seat.hints ? ' · 힌트 ' + seat.hints + '장' : '')) + '</small>' : '';
       var initial = Array.from(p.nickname)[0] || '나';
       var seatIndex = seat ? state.board.indexOf(seat) : -1;
-      var ordinal = playing && seatIndex >= 0 ? '<i class="ord" title="' + (seatIndex + 1) + '번째 순서">' + (seatIndex + 1) + '</i>' : '';
-      return '<div class="player' + (playing && p.id === state.waitingId ? ' turn' : '') + '" data-id="' + p.id + '"' + (seat ? ' data-suspect="' + seat.suspect + '"' : '') + ' data-initial="' + escapeHtml(initial) + '"><b>' + ordinal + escapeHtml(p.nickname)
+      var ordinal = playing && !spinning && seatIndex >= 0 ? '<i class="ord" title="' + (seatIndex + 1) + '번째 순서">' + (seatIndex + 1) + '</i>' : '';
+      return '<div class="player' + (playing && !spinning && p.id === state.waitingId ? ' turn' : '') + '" data-id="' + p.id + '"' + (seat ? ' data-suspect="' + seat.suspect + '"' : '') + ' data-initial="' + escapeHtml(initial) + '"><b>' + ordinal + escapeHtml(p.nickname)
         + (p.id === you.id ? ' (나)' : '') + '</b>' + piece + '<span class="status">' + status + '</span></div>';
     }).join(''));
 
@@ -682,7 +703,7 @@
         var fresh = drawn.rollKey !== undefined && drawn.rollKey !== rollKey && !!state.dice;
         drawn.rollKey = rollKey;
         setHtml('dice', dieHtml(state.dice ? state.dice[0] : 0, fresh) + dieHtml(state.dice ? state.dice[1] : 0, fresh));
-        $('dice-note').textContent = state.dice ? '합계 ' + (state.dice[0] + state.dice[1]) + (state.step === 'move' ? ' · 최대 ' + state.moveLeft + '칸 이동' : '') : turnName + '님이 아직 굴리지 않았습니다.';
+        $('dice-note').textContent = state.dice ? '합계 ' + (state.dice[0] + state.dice[1]) + (state.step === 'move' ? ' · 최대 ' + state.moveLeft + '칸 이동' : '') : (spinning ? '순서를 정하는 중입니다.' : turnName + '님이 아직 굴리지 않았습니다.');
       }
 
       var dp = $('disprove');
@@ -719,7 +740,7 @@
       $('log-box').classList.toggle('hidden', !state.suggestions.length && !you.inGame && !state.result);
       $('log-count').textContent = state.suggestions.length ? state.suggestions.length + '건' : '';
       setHtml('suggestions', suggestionsHtml());
-      $('notebook').classList.toggle('hidden', !you.inGame && !state.result);
+      $('notebook-box').classList.toggle('hidden', !you.inGame && !state.result);
       setHtml('notebook', notebookHtml());
     }
 
@@ -737,12 +758,12 @@
     // "○○님이 하는 중"은 지도 위 배너로 보여 준다(내 차례가 아니면 아래 버튼 줄은 숨겨진다).
     var banner = $('turn-banner');
     banner.classList.toggle('hidden', !playing);
-    banner.classList.toggle('mine', !!you.myTurn);
+    banner.classList.toggle('mine', !spinning && !!you.myTurn);
     // 폰에서는 주사위 칸이 지도 한참 아래라, 나온 눈은 배너에도 적어 둔다.
     var diceText = playing && state.dice ? ' · 🎲 ' + state.dice[0] + '+' + state.dice[1] + '=' + (state.dice[0] + state.dice[1]) : '';
-    banner.textContent = !playing ? '' : (you.myTurn ? '내 차례입니다' : ((waitName || turnName) ? (waitName || turnName) + '님이 하는 중' : '대기 중')) + diceText;
+    banner.textContent = !playing ? '' : spinning ? '순서 정하는 중…' : (you.myTurn ? '내 차례입니다' : ((waitName || turnName) ? (waitName || turnName) + '님이 하는 중' : '대기 중')) + diceText;
 
-    setHtml('history', state.history.slice().reverse().map(function (item) { return '<div>' + escapeHtml(item.text) + '</div>'; }).join(''));
+    if (!spinning) setHtml('history', state.history.slice().reverse().map(function (item) { return '<div>' + escapeHtml(item.text) + '</div>'; }).join(''));
     renderStartConfirm();
     sending.forEach(function (button) { button.disabled = true; });
   }
@@ -803,6 +824,20 @@
     if (useHintFrom(event)) { var toastEl = event.target.closest('.toast'); if (toastEl && toastEl.parentNode) toastEl.parentNode.removeChild(toastEl); }
   });
   $('roulette-ok').onclick = closeRoulette;
+  // 한 열 화면(1199px 이하)에서는 왼쪽 열이 지도·내 카드 아래로 내려가 추측·고발 창이 버튼에서 멀어진다.
+  // 그때는 두 창을 버튼 줄 바로 아래로 옮기고, 넓은 화면이 되면 왼쪽 열 맨 위로 돌려놓는다.
+  (function placeForms() {
+    var narrow = window.matchMedia ? window.matchMedia('(max-width:1199px)') : null;
+    var logCol = document.querySelector('.log-col');
+    function place() {
+      var target = narrow && narrow.matches ? $('form-slot') : logCol;
+      if ($('suggest-form').parentNode === target) return;
+      target.insertBefore($('accuse-form'), target.firstChild);
+      target.insertBefore($('suggest-form'), target.firstChild);
+    }
+    place();
+    if (narrow) { if (narrow.addEventListener) narrow.addEventListener('change', place); else if (narrow.addListener) narrow.addListener(place); }
+  })();
   $('seen-ok').onclick = closeSeen;
   document.addEventListener('keydown', function (event) { if (event.key === 'Escape') { closeSeen(); closeRoulette(); } });
   $('roll').onclick = function () { markSending($('roll')); send('roll'); };
@@ -857,6 +892,19 @@
     var cell = event.target.closest ? event.target.closest('td.mark') : null;
     if (cell) { event.preventDefault(); cycleMark(cell); }
   });
+
+  $('memo').addEventListener('input', saveMemo);
+
+  // 추리 노트 접기·펴기(접은 상태는 이 창에 기억한다).
+  function setFolded(folded) {
+    $('notebook-box').classList.toggle('folded', folded);
+    $('nb-body').classList.toggle('hidden', folded);
+    $('nb-fold').setAttribute('aria-expanded', folded ? 'false' : 'true');
+    $('nb-fold-text').textContent = folded ? '펼치기' : '접기';
+    try { sessionStorage.setItem(FOLD_KEY, folded ? '1' : ''); } catch (e) { /* 저장 실패는 무시 */ }
+  }
+  setFolded((function () { try { return sessionStorage.getItem(FOLD_KEY) === '1'; } catch (e) { return false; } })());
+  $('nb-fold').onclick = function () { setFolded(!$('notebook-box').classList.contains('folded')); };
 
   socket = window.GameSocket.open({
     game: 'clue',
