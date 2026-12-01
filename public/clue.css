@@ -100,7 +100,18 @@
 
 /* 추리 노트 */
 .notebook{background:#fffdf7;color:#1d1c1d;border-color:#e8dcc0}
-.notebook>b{color:#6b4a1a;font-size:14px}
+.nb-head{display:flex;width:100%;min-height:32px;align-items:center;justify-content:space-between;gap:8px;margin:0;padding:0 2px;border:0;border-radius:6px;background:none;color:#6b4a1a;font-weight:700;text-align:left}
+.notebook .nb-head:hover:not(:disabled){background:#f3e7c8}
+.nb-head b{font-size:14px}
+.nb-fold-text{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border:1px solid #e0d2ad;border-radius:999px;background:#fff;color:#6b4a1a;font-size:12px}
+.nb-fold-text::after{content:"▲";font-size:9px}
+.notebook.folded .nb-fold-text::after{content:"▼"}
+.notebook.folded{padding-bottom:8px}
+.notebook .memo{display:flex;flex-direction:column;gap:4px;margin-top:10px;align-items:stretch;text-align:left;color:#6b4a1a;font-size:12px;font-weight:700}
+.notebook .memo>span{color:#6b4a1a}
+.notebook .memo small{color:#6f6a60;font-weight:400}
+.memo textarea{width:100%;min-height:72px;padding:8px 10px;border:1px solid #e0d2ad;border-radius:8px;background:#fff;color:#1d1c1d;font:inherit;font-size:13px;font-weight:400;line-height:1.5;resize:vertical}
+.memo textarea:focus{outline:none;border-color:#1264a3;box-shadow:0 0 0 1px #1264a3}
 .nb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:4px 14px;align-items:start}
 .notebook table{width:100%;border-collapse:collapse;font-size:12px}
 .notebook th{padding:5px 6px;text-align:left;color:#6b4a1a;background:#f3e7c8;font-size:11px;letter-spacing:.04em}
@@ -314,14 +325,19 @@
   .notebook th{padding:3px 6px}
   .notebook td.note{font-size:10px}
   .notebook .hint{margin-top:6px;font-size:10px}
+  .notebook .memo{margin-top:6px;font-size:11px}
+  .memo textarea{min-height:44px;padding:6px 8px;font-size:12px;line-height:1.4}
   /* 알림은 지도·안내 줄을 가리지 않게 왼쪽 아래(추리 기록 칸의 아래쪽)에 띄운다. 알림 내용은 추리 기록에도 남는다. */
   #toasts{top:auto;bottom:14px;left:258px;width:clamp(230px,17vw,280px);transform:none;align-items:stretch}
 }
 
 /* 화면 높이가 낮은 노트북(≈768px 이하): 노트 설명 글을 접어 노트가 화면 안에 들어오게 한다. */
 @media(min-width:1200px) and (max-height:820px){
-  .notebook .hint{display:none}
   .hint-help{display:none}
+}
+/* 메모 칸이 들어갈 자리를 위해 높이 960px 이하에서는 노트 설명 글을 접는다(같은 설명은 노트 제목에 마우스를 올리면 보인다). */
+@media(min-width:1200px) and (max-height:960px){
+  .notebook .hint{display:none}
 }
 
 /* 순서 정하기 룰렛 */

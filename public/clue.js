@@ -8,6 +8,8 @@
   var NAME_KEY = 'game-portal-nickname';
   var TOKEN_KEY = 'clue-game-token';
   var NOTES_KEY = 'clue-notes';
+  var MEMO_KEY = 'clue-memo';           // 내 메모(서버로 보내지 않고 이 창에만 둔다)
+  var FOLD_KEY = 'clue-notebook-folded'; // 추리 노트를 접어 두었는지
   var nickname = sessionStorage.getItem(NAME_KEY);
   if (!nickname) { location.href = '/'; return; }
 
@@ -258,6 +260,16 @@
       var saved = JSON.parse(sessionStorage.getItem(NOTES_KEY) || 'null');
       if (saved && saved.sig === sig && saved.marks) marks = saved.marks;
     } catch (e) { marks = {}; }
+    // 메모도 노트처럼 판마다 새로 쓴다(같은 판이면 새로고침해도 남는다).
+    var text = '';
+    try {
+      var memo = JSON.parse(sessionStorage.getItem(MEMO_KEY) || 'null');
+      if (memo && memo.sig === sig && typeof memo.text === 'string') text = memo.text;
+    } catch (e) { text = ''; }
+    if ($('memo').value !== text) $('memo').value = text;
+  }
+  function saveMemo() {
+    try { sessionStorage.setItem(MEMO_KEY, JSON.stringify({ sig: marksSig, text: $('memo').value })); } catch (e) { /* 저장 실패는 무시 */ }
   }
   function saveMarks() {
     try { sessionStorage.setItem(NOTES_KEY, JSON.stringify({ sig: marksSig, marks: marks })); } catch (e) { /* 저장 실패는 무시 */ }
@@ -286,7 +298,7 @@
         return '<tr class="' + cls + '"><td class="label">' + escapeHtml(item.label) + '</td>' + markCell + '<td class="note">' + note + '</td></tr>';
       }).join('') + '</table>';
     }
-    return '<b>추리 노트</b><div class="nb-grid">' + rows('범인', state.suspects) + rows('흉기', state.weapons) + rows('장소', state.rooms) + '</div>'
+    return '<div class="nb-grid">' + rows('범인', state.suspects) + rows('흉기', state.weapons) + rows('장소', state.rooms) + '</div>'
       + '<p class="hint">칸을 누르면 ✕(아님) → ?(의심) → ✓(유력) 순으로 바뀝니다. 내 카드와 보여 준 카드는 자동으로 ✕가 되고, 누가 카드를 보여 주면 그 추측의 나머지 카드는 자동으로 ?가 됩니다.</p>';
   }
 
@@ -728,7 +740,7 @@
       $('log-box').classList.toggle('hidden', !state.suggestions.length && !you.inGame && !state.result);
       $('log-count').textContent = state.suggestions.length ? state.suggestions.length + '건' : '';
       setHtml('suggestions', suggestionsHtml());
-      $('notebook').classList.toggle('hidden', !you.inGame && !state.result);
+      $('notebook-box').classList.toggle('hidden', !you.inGame && !state.result);
       setHtml('notebook', notebookHtml());
     }
 
@@ -880,6 +892,19 @@
     var cell = event.target.closest ? event.target.closest('td.mark') : null;
     if (cell) { event.preventDefault(); cycleMark(cell); }
   });
+
+  $('memo').addEventListener('input', saveMemo);
+
+  // 추리 노트 접기·펴기(접은 상태는 이 창에 기억한다).
+  function setFolded(folded) {
+    $('notebook-box').classList.toggle('folded', folded);
+    $('nb-body').classList.toggle('hidden', folded);
+    $('nb-fold').setAttribute('aria-expanded', folded ? 'false' : 'true');
+    $('nb-fold-text').textContent = folded ? '펼치기' : '접기';
+    try { sessionStorage.setItem(FOLD_KEY, folded ? '1' : ''); } catch (e) { /* 저장 실패는 무시 */ }
+  }
+  setFolded((function () { try { return sessionStorage.getItem(FOLD_KEY) === '1'; } catch (e) { return false; } })());
+  $('nb-fold').onclick = function () { setFolded(!$('notebook-box').classList.contains('folded')); };
 
   socket = window.GameSocket.open({
     game: 'clue',
