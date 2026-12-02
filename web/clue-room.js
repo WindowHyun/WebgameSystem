@@ -189,6 +189,10 @@ function createClueRoom(options) {
   const disproveTimeoutMs = Number.isFinite(opts.disproveTimeoutMs) ? opts.disproveTimeoutMs : 45000;
   const disconnectGraceMs = Number.isFinite(opts.disconnectGraceMs) ? opts.disconnectGraceMs : 30000;
   const safeTimeout = createSafeTimeout('클루');
+  // 개발·시험용 치트. 서버를 CLUE_CHEATS=1 로 켠 때만 동작하고, 켜지 않으면 요청이 와도 아무 일도 없다.
+  // 치트 정보는 입력한 본인의 화면에만 내려간다(다른 참가자의 상태에는 들어가지 않는다).
+  const cheatsOn = opts.cheats === true;
+  const cheatFlags = new Map(); // 참가자 id -> { cards, answer, dice: [a, b] | null }
 
   const players = []; // { id, token, nickname, connected, ready }
   const history = [];
@@ -490,6 +494,7 @@ function createClueRoom(options) {
     dropTimers.clear();
     if (autoEnd) { clearTimeout(autoEnd.timer); autoEnd = null; }
     pause.reset();
+    cheatFlags.clear();
     players.length = 0; history.length = 0; seats = []; turn = 0; phase = 'lobby'; result = null; lastFirstId = null; roulette = null;
     step = 'start'; dice = null; moveLeft = 0; solution = null; positions = {}; weaponRooms = {}; pending = null; lastSuggestion = null; lastAccusation = null; hintDeck = []; lastHintDraw = null; shownCards.clear(); suggestionLog.length = 0;
   }
@@ -666,7 +671,8 @@ function createClueRoom(options) {
     const seat = turnOf(id);
     if (typeof seat === 'string') return seat;
     if (step !== 'start') return '이번 차례에는 이미 주사위를 굴렸습니다.';
-    dice = [1 + Math.min(5, Math.floor(random() * 6)), 1 + Math.min(5, Math.floor(random() * 6))];
+    const forced = cheatsOn && cheatFlags.has(id) ? cheatFlags.get(id).dice : null;
+    dice = forced ? forced.slice() : [1 + Math.min(5, Math.floor(random() * 6)), 1 + Math.min(5, Math.floor(random() * 6))];
     moveLeft = dice[0] + dice[1];
     seat.summoned = false;
     step = 'move';
@@ -928,6 +934,7 @@ function createClueRoom(options) {
       // 이번 판의 모든 추측(오래된 것부터). 내 추측·남의 추측을 따로 보는 화면이 쓴다.
       suggestions: suggestionLog.map((x) => ({ seq: x.seq, byId: x.byId, suspect: x.suspect, weapon: x.weapon, room: x.room, shownBy: x.shownBy, resolved: x.resolved })),
       history: history.slice(-14),
+      cheat: cheatsOn && cheatFlags.has(id) ? cheatViewFor(id) : null,
       you: me ? {
         id: me.id,
         ready: me.ready,
@@ -975,6 +982,40 @@ function createClueRoom(options) {
     };
   }
 
+  /** 치트를 켠 본인의 화면에만 들어가는 정보. 켠 항목만 채운다. */
+  function cheatViewFor(id) {
+    const flags = cheatFlags.get(id);
+    return {
+      cards: flags.cards ? seats.filter((s) => s.id !== id).map((s) => ({ id: s.id, nickname: nameOf(s.id), suspect: s.suspect, hand: s.hand.slice() })) : null,
+      answer: flags.answer && solution ? { suspect: solution.suspect, weapon: solution.weapon, room: solution.room } : null,
+      dice: flags.dice ? flags.dice.slice() : null,
+    };
+  }
+
+  /**
+   * 치트 입력 한 줄(화면에서 친 글자·방향키를 공백 없이 이어 붙인 것). 끝부분이 아래와 같으면 켜고 끈다.
+   *   ↑↑↓↓      상대 카드 보기 (켜기/끄기)
+   *   ←→←→      정답 봉투 보기 (켜기/끄기)
+   *   dice66    내 주사위를 항상 6, 6으로 (숫자 두 개는 각 주사위 눈. dice0 이면 해제)
+   * 치트가 꺼진 서버에서는 아무 일도 하지 않고, 맞지 않는 입력도 조용히 넘긴다(치트가 있다는 것도 드러내지 않는다).
+   */
+  function cheatLine(id, line) {
+    if (!cheatsOn || !find(id) || typeof line !== 'string') return null;
+    const text = line.toLowerCase().replace(/\s+/g, '');
+    const flags = cheatFlags.get(id) || { cards: false, answer: false, dice: null };
+    let what = null;
+    let diceMatch = null;
+    if (text.endsWith('↑↑↓↓')) { flags.cards = !flags.cards; what = `상대 카드 보기 ${flags.cards ? '켬' : '끔'}`; }
+    else if (text.endsWith('←→←→')) { flags.answer = !flags.answer; what = `정답 보기 ${flags.answer ? '켬' : '끔'}`; }
+    else if (text.endsWith('dice0')) { flags.dice = null; what = '주사위 조작 해제'; }
+    else if ((diceMatch = /dice([1-6])([1-6])$/.exec(text))) { flags.dice = [Number(diceMatch[1]), Number(diceMatch[2])]; what = `주사위 조작 ${flags.dice[0]}+${flags.dice[1]}`; }
+    if (!what) return null;
+    cheatFlags.set(id, flags);
+    act(nameOf(id), `치트: ${what}`);
+    notify(id);
+    return null;
+  }
+
   function dispose() {
     for (const timer of dropTimers.values()) clearTimeout(timer);
     dropTimers.clear();
@@ -983,7 +1024,7 @@ function createClueRoom(options) {
   }
 
   return {
-    join, disconnect, leave, setCovered, setReady, pickSuspect, begin, useHint, roll, passage, move, stay, suggest, show, accuse, endTurn, rosterList, stateFor, dispose,
+    join, disconnect, leave, setCovered, setReady, pickSuspect, begin, useHint, roll, passage, move, stay, suggest, show, accuse, endTurn, cheatLine, rosterList, stateFor, dispose,
     // 테스트에서 상태를 정하고 들여다보기 위한 것. 서버는 쓰지 않는다.
     _debug: () => ({
       players, seats, phase, turn, step, dice, moveLeft, solution, positions, weaponRooms, pending,

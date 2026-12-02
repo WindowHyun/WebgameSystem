@@ -107,6 +107,7 @@ const CARD_GAME_ACTIONS = {
     show: (room, id, m) => room.show(id, m.card),
     accuse: (room, id, m) => room.accuse(id, m.suspect, m.weapon, m.room),
     endTurn: (room, id) => room.endTurn(id),
+    cheat: (room, id, m) => room.cheatLine(id, m.line),
   },
 };
 
@@ -731,6 +732,8 @@ function createGameServer(options) {
         if (key === 'galpang' && opts.galpangVoteGraceMs !== undefined) roomOptions.voteGraceMs = opts.galpangVoteGraceMs;
         // 테스트에서만: 홀덤에서 카드를 나눈 뒤 첫 차례를 미루는 "카드 확인 시간"(기본 2초)을 바꾼다. 0이면 곧바로 시작한다.
         if (key === 'holdem' && opts.holdemPeekMs !== undefined) roomOptions.peekMs = opts.holdemPeekMs;
+        // 개발·시험용 치트(클루). 서버를 CLUE_CHEATS=1 로 켠 때만 켜진다. 배포 서버에서는 켜지 않는다.
+        if (key === 'clue') roomOptions.cheats = opts.clueCheats !== undefined ? opts.clueCheats === true : process.env.CLUE_CHEATS === '1';
         game.room = game.create(roomOptions);
       }
       startHeartbeat();

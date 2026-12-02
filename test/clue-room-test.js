@@ -691,6 +691,36 @@ const state = (g, name) => g.room.stateFor(g.id(name));
   check('방은 10명까지다', /가득/.test(full.join({ nickname: '열한째' }).error || ''));
   full.dispose();
 
+  console.log('\n=== 치트(개발·시험용) ===');
+  {
+    const off = game(['가', '나', '다']);
+    off.room.cheatLine(off.id('가'), '↑↑↓↓');
+    check('치트가 꺼진 방에서는 치트 입력이 아무 일도 하지 않는다', state(off, '가').cheat === null);
+    off.room.dispose();
+
+    const on = game(['가', '나', '다'], { cheats: true });
+    const me = on.id('가');
+    check('치트를 켜기 전에는 cheat 정보가 없다', state(on, '가').cheat === null);
+    on.room.cheatLine(me, '↑↑↓↓');
+    const seenCards = state(on, '가').cheat;
+    check('↑↑↓↓ : 나를 뺀 모든 사람의 카드가 보인다', seenCards.cards.length === 2 && seenCards.cards.every((row) => JSON.stringify(row.hand) === JSON.stringify(on.dbg.seats.find((s) => s.id === row.id).hand)) && seenCards.answer === null);
+    check('다른 참가자의 상태에는 치트 정보가 없다', state(on, '나').cheat === null && state(on, '다').cheat === null);
+    on.room.cheatLine(me, '쓰레기abc←→←→');
+    check('←→←→ : 정답이 보인다(입력 앞에 다른 글자가 있어도 끝만 맞으면 된다)', JSON.stringify(state(on, '가').cheat.answer) === JSON.stringify(on.dbg.solution));
+    on.room.cheatLine(me, '↑ ↑ ↓ ↓');
+    check('같은 입력을 또 치면 꺼진다(공백은 무시)', state(on, '가').cheat.cards === null);
+    on.room.cheatLine(me, 'xdice36');
+    check('dice36 : 내 주사위가 3+6으로 고정된다', JSON.stringify(state(on, '가').cheat.dice) === '[3,6]');
+    const mover = on.dbg.seats[on.room._debug().turn];
+    on.room.cheatLine(mover.id, 'dice66');
+    on.room.roll(mover.id);
+    check('고정한 사람이 굴리면 그 눈이 나온다', JSON.stringify(on.room._debug().dice) === '[6,6]' && on.room._debug().moveLeft === 12);
+    on.room.cheatLine(mover.id, 'dice0');
+    check('dice0 : 해제하면 cheat 정보가 비어 있다', state(on, mover.nickname).cheat.dice === null);
+    check('엉뚱한 입력은 무시한다', on.room.cheatLine(me, 'hello') === null && state(on, '가').cheat.dice !== undefined);
+    on.room.dispose();
+  }
+
   console.log(`\n${pass} 통과, ${fail} 실패`);
   process.exit(fail ? 1 : 0);
 })().catch((err) => { console.error(err); process.exit(1); });

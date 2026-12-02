@@ -113,6 +113,7 @@ const CARD_GAME_MESSAGES = {
     show: (m) => (str(m.card, LIMITS.id) ? null : 'card'),
     accuse: (m) => (str(m.suspect, LIMITS.id) && str(m.weapon, LIMITS.id) && str(m.room, LIMITS.id) ? null : 'suspect/weapon/room'),
     endTurn: () => null,
+    cheat: (m) => (typeof m.line === 'string' && m.line.length <= LIMITS.command ? null : 'line'),
   },
 };
 
