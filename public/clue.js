@@ -613,6 +613,23 @@
     }).join('');
   }
 
+  /** 치트(서버가 CLUE_CHEATS=1 로 켜져 있고, 입력한 본인에게만 내려온다): 상대 카드·정답·고정한 주사위. */
+  function renderCheat() {
+    var c = state.cheat;
+    $('cheat-box').classList.toggle('hidden', !c);
+    if (!c) return;
+    var chips = function (cards) { return cards.map(function (card) { return '<span class="clue-card ' + cardKind(card) + '">' + escapeHtml(cardLabel(card)) + '</span>'; }).join(''); };
+    var parts = [];
+    if (c.answer) parts.push('<div class="open-row"><b>정답</b><div class="clue-hand">' + chips([c.answer.suspect, c.answer.weapon, c.answer.room]) + '</div></div>');
+    if (c.cards) {
+      c.cards.forEach(function (row) {
+        parts.push('<div class="open-row"><b>' + escapeHtml(row.nickname) + '<small> · ' + escapeHtml(suspectLabel(row.suspect)) + '</small></b><div class="clue-hand">' + chips(row.hand) + '</div></div>');
+      });
+    }
+    $('cheat-status').textContent = (c.dice ? '주사위 ' + c.dice[0] + '+' + c.dice[1] + ' 고정' : '');
+    setHtml('cheat-body', parts.join('') || '<p class="hint-help">켠 치트가 없습니다.</p>');
+  }
+
   function nameOfId(id) {
     var name = '';
     state.board.forEach(function (b) { if (b.id === id) name = b.nickname; });
@@ -728,6 +745,7 @@
 
       $('hand-box').classList.toggle('hidden', !you.hand.length);
       setHtml('hand', you.hand.map(function (card) { return '<span class="clue-card ' + cardKind(card) + '">' + escapeHtml(cardLabel(card)) + '</span>'; }).join(''));
+      renderCheat();
       $('hint-box').classList.toggle('hidden', !you.inGame && !state.result);
       $('hint-count').textContent = you.hints.length ? you.hints.length + '장' : '';
       setHtml('hint-cards', hintCardsHtml());
@@ -892,6 +910,40 @@
     var cell = event.target.closest ? event.target.closest('td.mark') : null;
     if (cell) { event.preventDefault(); cycleMark(cell); }
   });
+
+
+  // 치트 입력: 글자·방향키를 누르고 Enter를 치면 그 줄을 서버로 보낸다(맞는 입력인지는 서버만 안다. 서버가 치트를 꺼 두었으면 아무 일도 없다).
+  // 방향키는 ↑↓←→ 로 적힌다. Esc로 지우고 Backspace로 한 글자 지운다. 메모 칸·입력 칸에 글을 쓰는 중에는 받지 않는다.
+  (function cheatKeys() {
+    var ARROWS = { ArrowUp: '\u2191', ArrowDown: '\u2193', ArrowLeft: '\u2190', ArrowRight: '\u2192' };
+    var buffer = '';
+    var idle = null;
+    var box = $('cheat-keys');
+    function show() {
+      box.textContent = buffer;
+      box.classList.toggle('hidden', !buffer);
+      clearTimeout(idle);
+      if (buffer) idle = setTimeout(function () { buffer = ''; show(); }, 6000);
+    }
+    document.addEventListener('keydown', function (event) {
+      var t = event.target;
+      var tag = t && t.tagName ? t.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || (t && t.isContentEditable)) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      var key = event.key;
+      if (ARROWS[key]) buffer += ARROWS[key];
+      else if (key === 'Enter' && buffer) {
+        event.preventDefault(); // 초점이 버튼에 있어도 그 버튼이 눌리지 않게
+        send('cheat', { line: buffer });
+        buffer = '';
+      } else if (key === 'Escape') buffer = '';
+      else if (key === 'Backspace') buffer = buffer.slice(0, -1);
+      else if (key && key.length === 1 && key !== ' ') buffer += key;
+      else return;
+      if (buffer.length > 40) buffer = buffer.slice(-40);
+      show();
+    });
+  })();
 
   $('memo').addEventListener('input', saveMemo);
 
