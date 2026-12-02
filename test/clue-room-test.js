@@ -716,8 +716,8 @@ const state = (g, name) => g.room.stateFor(g.id(name));
     on.room.roll(mover.id);
     check('고정한 사람이 굴리면 그 눈이 나온다', JSON.stringify(on.room._debug().dice) === '[6,6]' && on.room._debug().moveLeft === 12);
     on.room.cheatLine(mover.id, 'dice0');
-    check('dice0 : 해제하면 cheat 정보가 비어 있다', state(on, mover.nickname).cheat.dice === null);
-    check('엉뚱한 입력은 무시한다', on.room.cheatLine(me, 'hello') === null && state(on, '가').cheat.dice !== undefined);
+    check('dice0 : 켠 치트가 하나도 없으면 cheat 정보 자체가 없어진다(치트 창이 사라진다)', state(on, mover.nickname).cheat === null);
+    check('엉뚱한 입력은 무시한다', on.room.cheatLine(me, 'hello') === null && state(on, '가').cheat !== undefined);
     on.room.dispose();
   }
 

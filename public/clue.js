@@ -918,10 +918,8 @@
     var ARROWS = { ArrowUp: '\u2191', ArrowDown: '\u2193', ArrowLeft: '\u2190', ArrowRight: '\u2192' };
     var buffer = '';
     var idle = null;
-    var box = $('cheat-keys');
+    // 누른 글자는 화면 어디에도 보여 주지 않는다(옆에서 보는 사람이 알아채지 못하게). 6초 동안 입력이 없으면 지운다.
     function show() {
-      box.textContent = buffer;
-      box.classList.toggle('hidden', !buffer);
       clearTimeout(idle);
       if (buffer) idle = setTimeout(function () { buffer = ''; show(); }, 6000);
     }
