@@ -985,6 +985,7 @@ function createClueRoom(options) {
   /** 치트를 켠 본인의 화면에만 들어가는 정보. 켠 항목만 채운다. */
   function cheatViewFor(id) {
     const flags = cheatFlags.get(id);
+    if (!flags.cards && !flags.answer && !flags.dice) return null; // 켠 치트가 하나도 없으면 치트 창도 없다
     return {
       cards: flags.cards ? seats.filter((s) => s.id !== id).map((s) => ({ id: s.id, nickname: nameOf(s.id), suspect: s.suspect, hand: s.hand.slice() })) : null,
       answer: flags.answer && solution ? { suspect: solution.suspect, weapon: solution.weapon, room: solution.room } : null,

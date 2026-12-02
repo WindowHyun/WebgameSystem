@@ -361,4 +361,3 @@
 
 /* 치트(개발·시험용) */
 .cheat-box>b small{margin-left:6px;color:#cdbfe0;font-weight:400;font-size:12px}
-.cheat-keys{position:fixed;left:10px;bottom:10px;z-index:30;max-width:70vw;padding:4px 8px;border-radius:6px;background:rgba(0,0,0,.55);color:#cdbfe0;font:12px/1.2 monospace;pointer-events:none}
