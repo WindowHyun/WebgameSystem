@@ -3,7 +3,7 @@
 /**
  * 카드 게임 요청 형식 검사(web/protocol.js의 validateCardGameMessage).
  *
- *   - 화면(public/poker.js·blackjack.js·holdem.js·mind.js·galpang.js·yacht.js·clue.js)이 실제로 보내는 요청은 모두 통과한다.
+ *   - 화면(public/poker.js·blackjack.js·holdem.js·mind.js·galpang.js·yacht.js·clue.js·penguin.js)이 실제로 보내는 요청은 모두 통과한다.
  *     여기서 막히면 그 버튼이 통째로 안 먹는다.
  *   - 형식이 틀린 요청(모르는 type, 문자열 불리언, 객체 ID, 너무 긴 이름 등)은 방에 닿기 전에 거절한다.
  *   - 게임마다 자기 요청만 받는다(포커에 hit, 블랙잭에 starVote 등은 거절).
@@ -87,6 +87,11 @@ const SENT = {
     { type: 'hold', held: [false, false, false, false, false] },
     { type: 'score', category: 'yacht' },
     { type: 'score', category: 'littleStraight' },
+  ],
+  penguin: [
+    ...COMMON,
+    { type: 'hit', cell: 0, power: 0 },
+    { type: 'hit', cell: 36, power: 1 },
   ],
   // 보드 추리 게임: 굴리기·비밀 통로·이동(방 또는 칸)·추측·카드 보여 주기·고발·차례 끝내기.
   clue: [
@@ -210,7 +215,8 @@ for (const game of Object.keys(CARD_GAME_MESSAGES)) {
   const { createGalpangRoom } = require('../web/galpang-room');
   const { createYachtRoom } = require('../web/yacht-room');
   const { createClueRoom } = require('../web/clue-room');
-  for (const [game, create] of [['poker', createPokerRoom], ['blackjack', createBlackjackRoom], ['holdem', createHoldemRoom], ['mind', createMindRoom], ['galpang', createGalpangRoom], ['yacht', createYachtRoom], ['clue', createClueRoom]]) {
+  const { createPenguinRoom } = require('../web/penguin-room');
+  for (const [game, create] of [['poker', createPokerRoom], ['blackjack', createBlackjackRoom], ['holdem', createHoldemRoom], ['mind', createMindRoom], ['galpang', createGalpangRoom], ['yacht', createYachtRoom], ['clue', createClueRoom], ['penguin', createPenguinRoom]]) {
     const room = create({ onChange() {}, onAction() {} });
     try {
       const joined = room.join({ nickname: '가'.repeat(30) });

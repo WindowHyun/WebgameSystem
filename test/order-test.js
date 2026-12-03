@@ -87,7 +87,7 @@ function join(game, nickname) {
     const snap = await request('GET', '/order/api/state');
     const games = snap.json && snap.json.games;
     const byKey = (key) => games.find((g) => g.key === key);
-    check('열쇠 없이 목록이 온다', snap.status === 200 && Array.isArray(games) && games.length === 8, snap.text.slice(0, 120));
+    check('열쇠 없이 목록이 온다', snap.status === 200 && Array.isArray(games) && games.length === 9, snap.text.slice(0, 120));
     check('게임별 접속자와 보유 칩이 나온다', byKey('poker').players.length === 2 && byKey('poker').players.every((p) => p.connected && p.chips === 1000000 && p.chips !== null) && byKey('poker').chips === true);
     check('칩이 없는 게임은 입금 대상이 아니라고 알려 준다', byKey('liar').chips === false && byKey('mind').chips === false && byKey('galpang').chips === false && byKey('yacht').chips === false && byKey('clue').chips === false && byKey('liar').players.length === 1);
     check('아직 시작 전이라 진행 중인 게임은 없다', games.every((g) => g.running === false));

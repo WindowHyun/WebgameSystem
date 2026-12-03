@@ -100,6 +100,11 @@ const CARD_GAME_MESSAGES = {
     hold: (m) => (Array.isArray(m.held) && m.held.length === 5 && m.held.every((v) => typeof v === 'boolean') ? null : 'held'),
     score: (m) => (str(m.category, LIMITS.id) ? null : 'category'),
   },
+  // 펭귄 얼음 깨기: 두드릴 얼음 칸 번호와 세기(0~1). 두드릴 수 있는 칸인지는 방이 본다.
+  penguin: {
+    ...CARD_COMMON,
+    hit: (m) => (Number.isInteger(m.cell) && m.cell >= 0 && m.cell < 100 && Number.isFinite(m.power) && m.power >= 0 && m.power <= 1 ? null : 'cell/power'),
+  },
   // 클루: 굴리기·비밀 통로·이동(방 이름 또는 x,y 칸)·추측·카드 보여 주기·고발·차례 끝내기. 카드 이름이 맞는지는 방이 본다.
   clue: {
     ...CARD_COMMON,

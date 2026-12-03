@@ -1,5 +1,6 @@
 {
   "root": true,
+  "ignorePatterns": ["public/three.*.min.js"],
   "env": { "node": true, "es2022": true },
   "parserOptions": { "ecmaVersion": 2022, "sourceType": "script" },
   "extends": "eslint:recommended",
@@ -19,6 +20,10 @@
       "env": { "browser": true, "node": false },
       "parserOptions": { "ecmaVersion": 5 },
       "globals": { "WebSocket": "readonly" }
+    },
+    {
+      "files": ["public/penguin.js"],
+      "parserOptions": { "ecmaVersion": 2022, "sourceType": "module" }
     }
   ]
 }
