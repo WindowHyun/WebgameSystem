@@ -20,8 +20,8 @@ const DIRS = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
 const TUNING = {
   blockWeight: 1,
   penguinWeight: 8,    // 가운데 얼음에 절반, 둘레 6칸에 나머지를 나눠 싣는다
-  strengthMin: 3,      // 면 하나가 견디는 힘
-  strengthMax: 6,
+  strengthMin: 3.45,      // 면 하나가 견디는 힘
+  strengthMax: 6.9,
   minPower: 0.2,       // 아무리 살짝 두드려도 이만큼은 친 것으로 본다(차례만 넘기지 못하게)
   impact: 40,          // 가장 세게 칠 때의 순간 하중(세기의 제곱에 비례)
   wearBase: 0.3,       // 두드린 얼음의 면이 헐거워지는 비율 = wearBase + wearPower * 세기
