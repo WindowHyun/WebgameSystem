@@ -90,6 +90,7 @@ function closeStartConfirm() { startConfirmOpen = false; renderStartConfirm(); }
 var SIZE = 1;          // 육각형 한 변
 var DEPTH = 1.1;       // 얼음 두께
 var GRAVITY = 14;
+var WATER_Y = -5;      // 물 표면 높이
 var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 var renderer = null;
@@ -98,8 +99,11 @@ try { renderer = new THREE.WebGLRenderer({ canvas: $('scene'), antialias: true }
 var scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b3552);
 var camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
-camera.position.set(0, 23, 15.5);
-camera.lookAt(0, -0.4, 0);
+var CAMERA_HOME = new THREE.Vector3(0, 23, 15.5);
+var CAMERA_TARGET = new THREE.Vector3(0, -0.4, 0);
+var cameraKick = 0;    // 카메라 흔들림 세기(시간이 지나면 잦아든다)
+camera.position.copy(CAMERA_HOME);
+camera.lookAt(CAMERA_TARGET);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x30506a, 1.7));
 var sun = new THREE.DirectionalLight(0xffffff, 1.4);
 sun.position.set(-6, 12, 5);
@@ -107,8 +111,62 @@ scene.add(sun);
 
 var water = new THREE.Mesh(new THREE.CircleGeometry(14, 48), new THREE.MeshStandardMaterial({ color: 0x1b6f95, roughness: 0.35 }));
 water.rotation.x = -Math.PI / 2;
-water.position.y = -5;
+water.position.y = WATER_Y;
 scene.add(water);
+
+// 물에 빠질 때의 물보라: 퍼지는 물결 + 튀는 물방울
+var effects = [];     // { kind, mesh, time, ... }
+var rippleGeometry = new THREE.RingGeometry(0.55, 0.68, 40);
+var dropGeometry = new THREE.SphereGeometry(0.1, 8, 6);
+var dropMaterial = new THREE.MeshBasicMaterial({ color: 0xd7f2ff });
+function splash(x, z, size) {
+  if (reduced) return;
+  [1, 1.7].forEach(function (scale, n) {
+    var material = new THREE.MeshBasicMaterial({ color: 0xcfefff, transparent: true, opacity: 0.85, depthWrite: false });
+    var ring = new THREE.Mesh(rippleGeometry, material);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, WATER_Y + 0.03, z);
+    scene.add(ring);
+    effects.push({ kind: 'ripple', mesh: ring, material: material, time: -n * 0.12, size: size * scale });
+  });
+  var count = Math.round(6 + size * 6);
+  for (var i = 0; i < count; i += 1) {
+    var angle = Math.random() * Math.PI * 2;
+    var out = (0.4 + Math.random() * 1.4) * size;
+    var drop = new THREE.Mesh(dropGeometry, dropMaterial);
+    drop.position.set(x, WATER_Y, z);
+    scene.add(drop);
+    effects.push({ kind: 'drop', mesh: drop, time: 0, vx: Math.cos(angle) * out, vz: Math.sin(angle) * out, vy: 3 + Math.random() * 4 * size });
+  }
+}
+
+function stepEffects(dt) {
+  effects = effects.filter(function (effect) {
+    effect.time += dt;
+    var done;
+    if (effect.kind === 'ripple') {
+      var k = Math.max(0, effect.time) / 1.0;
+      var s = effect.size * (0.6 + k * 3.2);
+      effect.mesh.scale.set(s, s, s);
+      effect.material.opacity = 0.85 * Math.max(0, 1 - k) * Math.max(0, 1 - k);
+      effect.mesh.visible = effect.time >= 0;
+      done = k >= 1;
+    } else {
+      effect.vy -= GRAVITY * 0.8 * dt;
+      effect.mesh.position.x += effect.vx * dt;
+      effect.mesh.position.y += effect.vy * dt;
+      effect.mesh.position.z += effect.vz * dt;
+      var life = Math.max(0.01, 1 - effect.time / 1.1);
+      effect.mesh.scale.setScalar(life);
+      done = effect.mesh.position.y < WATER_Y || effect.time > 1.1;
+    }
+    if (done) {
+      scene.remove(effect.mesh);
+      if (effect.material) effect.material.dispose();
+    }
+    return !done;
+  });
+}
 
 var blocks = [];      // { mesh, home, base }
 var worn = new THREE.Color(0x3f6f8f);
@@ -128,6 +186,11 @@ function ball(radius, color, sx, sy, sz, x, y, z) {
   return mesh;
 }
 
+var wings = [];       // 펭귄 날개(떨어질 때 파닥인다)
+function flap(amount) {
+  wings.forEach(function (wing) { wing.rotation.z = wing.userData.side * (0.35 + amount); });
+}
+
 function makePenguin() {
   var group = new THREE.Group();
   group.add(ball(0.7, 0x1d2430, 1, 1.35, 0.95, 0, 0.95, 0));     // 몸
@@ -138,6 +201,8 @@ function makePenguin() {
     group.add(ball(0.065, 0x111111, 1, 1, 0.6, side * 0.18, 2.17, 0.53));
     var wing = ball(0.35, 0x1d2430, 0.35, 1.4, 0.7, side * 0.72, 1.05, 0);
     wing.rotation.z = side * 0.35;
+    wing.userData.side = side;
+    wings.push(wing);
     group.add(wing);
     group.add(ball(0.22, 0xf29a2e, 1, 0.4, 1.5, side * 0.3, 0.08, 0.35));
   });
@@ -193,6 +258,8 @@ function place(present, from) {
   penguin.visible = !!present[state.center]; // 게임이 끝난 판에는 펭귄이 이미 빠졌다
   penguin.position.set(center.x, center.y + DEPTH / 2, center.z);
   penguin.rotation.set(0, 0, 0);
+  penguin.scale.set(1, 1, 1);
+  flap(0);
   paint();
 }
 
@@ -213,10 +280,30 @@ function playFall(last, old) {
   place(last.before, old);
   var step = reduced ? 0 : 0.22;
   var items = last.fallen.map(function (f) {
-    return { object: blocks[f.cell].mesh, delay: f.wave * step, vy: 0, spin: [(Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3] };
+    var home = blocks[f.cell].home;
+    var away = Math.hypot(home.x, home.z) || 1;
+    var drift = reduced ? 0 : 0.25 + Math.random() * 0.6; // 가운데에서 바깥쪽으로 조금 밀리며 떨어진다
+    return {
+      object: blocks[f.cell].mesh,
+      // 같은 순서로 떨어지는 얼음도 조금씩 시차를 둔다(와르르 느낌).
+      delay: f.wave * step + (reduced ? 0 : Math.random() * 0.07),
+      wobble: reduced ? 0 : 0.12,
+      vy: 0,
+      vx: home.x / away * drift + (Math.random() - 0.5) * 0.4,
+      vz: home.z / away * drift + (Math.random() - 0.5) * 0.4,
+      spin: [(Math.random() - 0.5) * 3.2, (Math.random() - 0.5) * 3.2],
+      splash: 1,
+    };
   });
   var lastDelay = items.reduce(function (max, item) { return Math.max(max, item.delay); }, 0);
-  if (last.penguinFell) items.push({ object: penguin, delay: lastDelay + step, vy: reduced ? 0 : 3, spin: [1.6, 2.4] });
+  // 펭귄은 얼음이 사라지면 잠깐 버둥거리다가 앞으로 기울며 빠진다.
+  if (last.penguinFell) {
+    items.push({
+      object: penguin, delay: lastDelay + step, wobble: reduced ? 0 : 0.4, vy: reduced ? 0 : 2.5,
+      vx: 0, vz: reduced ? 0 : 1.2, spin: [2.2, 0.7], splash: 1.6, flap: !reduced,
+    });
+  }
+  if (!reduced) cameraKick = Math.min(1, 0.15 + last.power * 0.25 + (last.penguinFell ? 0.5 : Math.min(0.3, last.fallen.length * 0.08)));
   // 떨어지지 않은 얼음 중 더 눌린 것은 세기만큼 출렁이며 내려앉는다(새 얼음판이 열리는 때는 빼고).
   var shakes = [];
   if (!last.penguinFell && !reduced) {
@@ -228,7 +315,10 @@ function playFall(last, old) {
       if (jolt > 0.01) shakes.push({ object: block.mesh, from: from, to: to, jolt: jolt });
     });
   }
-  anim = { items: items, shakes: shakes, time: 0, until: reduced ? 0.5 : Math.max(0.7, lastDelay + (last.penguinFell ? 2 : 0.9)) };
+  anim = {
+    items: items, shakes: shakes, time: 0, power: last.power, fell: last.penguinFell,
+    until: reduced ? 0.5 : Math.max(0.8, lastDelay + (last.penguinFell ? 2.4 : 1.1)),
+  };
   paint();
   var count = last.fallen.length;
   banner(last.penguinFell ? '풍덩! ' + last.nickname + '님이 펭귄을 떨어뜨렸습니다.'
@@ -266,19 +356,68 @@ function frame(now) {
   if (anim) {
     anim.time += dt;
     anim.items.forEach(function (item) {
-      if (anim.time < item.delay) return;
+      var t = anim.time - item.delay;
+      if (t < 0 || !item.object.visible) return;
+      // 떨어지기 직전: 금이 가듯 떨다가(펭귄은 날개를 파닥이며 버둥거리다가) 놓친다.
+      if (t < item.wobble) {
+        var ramp = t / item.wobble;
+        item.object.rotation.z = Math.sin(t * 70) * 0.05 * ramp;
+        item.object.rotation.x = Math.cos(t * 55) * 0.04 * ramp;
+        if (item.flap) flap(Math.sin(t * 38) * 0.55);
+        return;
+      }
       item.vy -= GRAVITY * dt;
-      item.object.position.y += item.vy * dt;
+      var pos = item.object.position;
+      var inWater = pos.y < WATER_Y;
+      if (inWater && item.splash) {
+        splash(pos.x, pos.z, item.splash);
+        if (!reduced) cameraKick = Math.min(1, cameraKick + (item.object === penguin ? 0.35 : 0.06));
+        item.splash = 0; // 한 번만
+      }
+      if (inWater) { // 물에 들어가면 물이 잡아 끌어 느려진다.
+        var drag = Math.exp(-5 * dt);
+        item.vy *= drag; item.vx *= drag; item.vz *= drag;
+      }
+      pos.x += item.vx * dt;
+      pos.y += item.vy * dt;
+      pos.z += item.vz * dt;
       item.object.rotation.x += item.spin[0] * dt;
       item.object.rotation.z += item.spin[1] * dt;
-      if (item.object.position.y < -6) item.object.visible = false;
+      if (item.flap) flap(Math.sin(t * 30) * 0.6);
+      if (pos.y < WATER_Y - 3) item.object.visible = false;
     });
+    // 두드린 얼음과 둘레: 한 번에 내려가지 않고 용수철처럼 출렁이며 자리를 잡는다.
     anim.shakes.forEach(function (shake) {
-      var k = Math.min(1, anim.time / 0.6);
-      shake.object.position.y = shake.from + (shake.to - shake.from) * k - Math.sin(k * Math.PI) * shake.jolt;
-      if (shake.object === blocks[state.center].mesh) penguin.position.y = shake.object.position.y + DEPTH / 2;
+      var t = anim.time;
+      var settle = shake.to + (shake.from - shake.to) * Math.exp(-7 * t);
+      var bounce = shake.jolt * Math.exp(-5 * t) * Math.sin(17 * t);
+      shake.object.position.y = settle - bounce;
+      if (shake.object === blocks[state.center].mesh) {
+        penguin.position.y = shake.object.position.y + DEPTH / 2;
+        // 펭귄도 얼음이 출렁이는 대로 몸을 가눈다.
+        var sway = Math.exp(-4 * t) * (0.06 + anim.power * 0.14);
+        penguin.rotation.z = Math.sin(t * 21) * sway;
+        penguin.rotation.x = Math.sin(t * 17 + 1) * sway * 0.6;
+        flap(Math.sin(t * 24) * Math.exp(-4 * t) * (0.1 + anim.power * 0.3));
+      }
     });
     if (anim.time >= anim.until) { anim = null; place(state.present, state); renderControls(); }
+  } else if (penguin && penguin.visible && !reduced) {
+    // 가만히 서 있을 때도 숨 쉬듯 살짝 흔들린다.
+    var breath = now / 1000;
+    penguin.scale.y = 1 + Math.sin(breath * 2.2) * 0.012;
+    penguin.rotation.z = Math.sin(breath * 1.3) * 0.018;
+  }
+  stepEffects(dt);
+  if (cameraKick > 0.002) {
+    var amp = cameraKick * 0.22;
+    camera.position.set(CAMERA_HOME.x + (Math.random() - 0.5) * amp, CAMERA_HOME.y + (Math.random() - 0.5) * amp, CAMERA_HOME.z + (Math.random() - 0.5) * amp);
+    camera.lookAt(CAMERA_TARGET);
+    cameraKick *= Math.exp(-7 * dt);
+  } else if (cameraKick) {
+    cameraKick = 0;
+    camera.position.copy(CAMERA_HOME);
+    camera.lookAt(CAMERA_TARGET);
   }
   var canvas = renderer.domElement;
   var width = canvas.clientWidth;
