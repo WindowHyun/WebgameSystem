@@ -25,9 +25,9 @@ const TUNING = {
   minPower: 0.2,       // 아무리 살짝 두드려도 이만큼은 친 것으로 본다(차례만 넘기지 못하게)
   impact: 40,          // 가장 세게 칠 때의 순간 하중(세기의 제곱에 비례)
   wearBase: 0.3,       // 두드린 얼음의 면이 헐거워지는 비율 = wearBase + wearPower * 세기
-  wearPower: 0.3,
-  shockNear: 0.3,      // 세게 칠 때 바로 옆 얼음의 면이 잃는 최대 비율
-  shockFar: 0.1,       // 두 칸 거리
+  wearPower: 0.22,
+  shockNear: 0.22,      // 세게 칠 때 바로 옆 얼음의 면이 잃는 최대 비율
+  shockFar: 0.08,       // 두 칸 거리
 };
 
 const CELLS = [];
