@@ -6,6 +6,7 @@
  *   - 열쇠 없이 들어가면 바로 접속자·칩이 보인다.
  *   - 닉네임은 글자 그대로 나온다(태그가 해석되지 않는다).
  *   - 입금하면 확인 창 뒤에 그 사람의 칩이 늘어나고 안내가 뜬다. 좁은 폰 화면에서도 가로로 넘치지 않는다.
+ *   - 강퇴를 누르고 확인하면 그 사람이 목록에서 사라지고 그 사람의 연결은 닫힌다.
  *   - 화면 스크립트가 CSP에 막히거나 오류를 내지 않는다.
  *
  * 실행: node test/order-ui-test.js (Playwright 필요)
@@ -42,7 +43,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
     await page.goto(`http://127.0.0.1:${PORT}/order`);
     await page.waitForSelector('.game');
-    check('열쇠 없이 바로 접속자 수와 게임별 목록이 보인다', (await page.textContent('#sum-online')) === '1' && (await page.locator('.game').count()) === 8);
+    check('열쇠 없이 바로 접속자 수와 게임별 목록이 보인다', (await page.textContent('#sum-online')) === '1' && (await page.locator('.game').count()) === 9);
     check('닉네임은 태그가 해석되지 않고 글자 그대로 나온다', (await page.locator('.name').first().textContent()) === '<b>홍길동</b>' && (await page.locator('.name b').count()) === 0);
     check('칩을 쓰는 게임의 참가자에게만 입금칸이 있다', (await page.locator('.deposit').count()) === 1 && /1,000,000원/.test(await page.locator('.row').first().innerText()));
 
@@ -57,6 +58,13 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     check('좁은 폰 화면에서도 가로로 넘치지 않는다', overflow <= 0, String(overflow));
+
+    check('참가자마다 강퇴 버튼이 있다', (await page.locator('.row .kick').count()) === 1);
+    const kicked = new Promise((resolve) => ws.on('close', () => resolve(true)));
+    await page.click('.row .kick');
+    await page.waitForFunction(() => document.getElementById('notice').textContent.includes('내보냈습니다'));
+    check('강퇴하면 안내가 뜨고 목록에서 사라진다', (await page.locator('.row').count()) === 0 && (await page.textContent('#sum-online')) === '0');
+    check('강퇴된 사람의 연결은 닫힌다', await Promise.race([kicked, wait(1500).then(() => false)]));
 
     check('브라우저 오류·CSP 위반 없음', errors.length === 0, errors.join(' | '));
   } finally {

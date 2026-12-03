@@ -320,37 +320,76 @@ function createGameServer(options) {
     return { games, portal: portalClients.size, serverTime: Date.now() };
   }
 
+  /** 운영자 POST 본문(JSON만, 2KB까지)을 읽어 callback에 넘긴다. 형식이 틀리거나 너무 크면 여기서 끝낸다. */
+  function readOrderBody(req, res, callback) {
+    if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) { sendJson(req, res, 415, { error: 'JSON으로 보내 주세요.' }); return; }
+    let size = 0;
+    const chunks = [];
+    let tooBig = false;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > ORDER_BODY_MAX) { tooBig = true; req.destroy(); return; }
+      chunks.push(chunk);
+    });
+    req.on('error', () => {});
+    req.on('end', () => {
+      if (tooBig) return;
+      let body;
+      try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { body = null; }
+      callback(body);
+    });
+  }
+
+  function orderDeposit(req, res, body) {
+    const game = body && typeof body.game === 'string' && Object.prototype.hasOwnProperty.call(CARD_GAMES, body.game) ? CARD_GAMES[body.game] : null;
+    if (!game || typeof game.room.grant !== 'function') { sendJson(req, res, 400, { error: '칩을 쓰는 게임을 골라 주세요.' }); return; }
+    if (typeof body.playerId !== 'string') { sendJson(req, res, 400, { error: '입금할 참가자를 골라 주세요.' }); return; }
+    const amount = body.amount;
+    const problem = typeof amount === 'number' ? grantProblem(amount) : '입금액은 숫자여야 합니다.';
+    if (problem) { sendJson(req, res, 400, { error: problem }); return; }
+    const failure = game.room.grant(body.playerId, amount);
+    if (failure) { sendJson(req, res, 400, { error: failure }); return; }
+    log(`[관리] ${game.logLabel} 입금 ${amount.toLocaleString()}원 → ${cleanLogText(nicknameOf(game.room, body.playerId))} (요청 ${remoteIp(req)})`);
+    sendJson(req, res, 200, { ok: true, state: orderSnapshot() });
+  }
+
+  /**
+   * 운영자가 참가자를 방에서 내보낸다(자리를 비우고 응답이 없는 사람이 판을 막을 때).
+   * 본인이 "나가기"를 누른 것과 같이 처리한다: 연결에서 자리를 먼저 떼고 방에서 뺀 뒤 연결을 닫는다.
+   * 막는 것이 아니라서 같은 사람이 다시 접속하면 새로 들어올 수 있다.
+   */
+  function orderKick(req, res, body) {
+    const key = body && typeof body.game === 'string' ? body.game : '';
+    const isLiar = key === 'liar';
+    const game = !isLiar && Object.prototype.hasOwnProperty.call(CARD_GAMES, key) ? CARD_GAMES[key] : null;
+    if (!isLiar && !game) { sendJson(req, res, 400, { error: '게임을 골라 주세요.' }); return; }
+    if (typeof body.playerId !== 'string') { sendJson(req, res, 400, { error: '내보낼 참가자를 골라 주세요.' }); return; }
+    const target = isLiar ? room : game.room;
+    const entry = target.rosterList().find((p) => p.id === body.playerId);
+    if (!entry) { sendJson(req, res, 400, { error: '이미 나간 참가자입니다.' }); return; }
+    const message = '운영자에 의해 방에서 퇴장되었습니다. 다시 들어오려면 새로 접속해 주세요.';
+    for (const client of isLiar ? clients : game.clients) {
+      if (client.playerId !== body.playerId) continue;
+      client.playerId = null; // 닫힐 때 "끊김"으로 다시 처리되지 않게 먼저 뗀다
+      client.kicked = true;
+      sendTo(client.ws, { type: 'kicked', message });
+      client.ws.close(4003, 'kicked');
+    }
+    target.leave(body.playerId);
+    log(`[관리] ${isLiar ? '라이어' : game.logLabel} 강퇴 → ${cleanLogText(entry.nickname)} (요청 ${remoteIp(req)})`);
+    sendJson(req, res, 200, { ok: true, state: orderSnapshot() });
+  }
+
   function handleOrderApi(req, res, requested) {
     if (!room) { sendJson(req, res, 503, { error: '서버가 아직 준비되지 않았습니다.' }); return; }
     if (requested === '/order/api/state' && (req.method === 'GET' || req.method === 'HEAD')) {
       sendJson(req, res, 200, orderSnapshot());
       return;
     }
-    if (requested === '/order/api/deposit' && req.method === 'POST') {
-      if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) { sendJson(req, res, 415, { error: 'JSON으로 보내 주세요.' }); return; }
-      let size = 0;
-      const chunks = [];
-      let tooBig = false;
-      req.on('data', (chunk) => {
-        size += chunk.length;
-        if (size > ORDER_BODY_MAX) { tooBig = true; req.destroy(); return; }
-        chunks.push(chunk);
-      });
-      req.on('error', () => {});
-      req.on('end', () => {
-        if (tooBig) return;
-        let body;
-        try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { body = null; }
-        const game = body && typeof body.game === 'string' && Object.prototype.hasOwnProperty.call(CARD_GAMES, body.game) ? CARD_GAMES[body.game] : null;
-        if (!game || typeof game.room.grant !== 'function') { sendJson(req, res, 400, { error: '칩을 쓰는 게임을 골라 주세요.' }); return; }
-        if (typeof body.playerId !== 'string') { sendJson(req, res, 400, { error: '입금할 참가자를 골라 주세요.' }); return; }
-        const amount = body.amount;
-        const problem = typeof amount === 'number' ? grantProblem(amount) : '입금액은 숫자여야 합니다.';
-        if (problem) { sendJson(req, res, 400, { error: problem }); return; }
-        const failure = game.room.grant(body.playerId, amount);
-        if (failure) { sendJson(req, res, 400, { error: failure }); return; }
-        log(`[관리] ${game.logLabel} 입금 ${amount.toLocaleString()}원 → ${cleanLogText(nicknameOf(game.room, body.playerId))} (요청 ${remoteIp(req)})`);
-        sendJson(req, res, 200, { ok: true, state: orderSnapshot() });
+    if ((requested === '/order/api/deposit' || requested === '/order/api/kick') && req.method === 'POST') {
+      readOrderBody(req, res, (body) => {
+        if (requested === '/order/api/kick') orderKick(req, res, body);
+        else orderDeposit(req, res, body);
       });
       return;
     }

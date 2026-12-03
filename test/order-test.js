@@ -150,6 +150,41 @@ function join(game, nickname) {
     check('JSON이 아닌 형식(다른 사이트의 폼이 보낼 수 있는 text/plain)은 받지 않고 칩도 안 바뀐다', forged.status === 415 && (await chipsNow()) === snapshotBefore, `${forged.status}`);
     const urlencoded = await request('POST', '/order/api/deposit', { raw: 'game=poker&amount=777', type: 'application/x-www-form-urlencoded' });
     check('폼 인코딩도 받지 않는다', urlencoded.status === 415);
+
+    console.log('\n=== 강퇴 ===');
+    const kick = (body) => request('POST', '/order/api/kick', { body });
+    const closed = (c) => new Promise((resolve) => { if (c.ws.readyState === WebSocket.CLOSED) resolve(true); else c.ws.once('close', () => resolve(true)); setTimeout(() => resolve(false), 1500); });
+    const listOf = async (key) => (await request('GET', '/order/api/state')).json.games.find((g) => g.key === key).players;
+
+    // 진행 중인 판의 카드 게임 참가자
+    const gone = await kick({ game: 'poker', playerId: other.id });
+    check('진행 중인 포커 참가자를 내보낼 수 있다', gone.status === 200 && !gone.json.state.games.find((g) => g.key === 'poker').players.some((p) => p.id === other.id), gone.text.slice(0, 160));
+    check('내보낸 사람의 연결은 닫히고 알림을 받는다', (await closed(poker2)) && poker2.raw.some((r) => JSON.parse(r).type === 'kicked'));
+    check('다른 사람의 자리는 그대로다', (await listOf('poker')).some((p) => p.id === target.id && p.connected));
+    check('이미 나간 사람을 또 내보내면 거절된다', (await kick({ game: 'poker', playerId: other.id })).status === 400);
+
+    // 라이어
+    const liarId = liar.welcome.playerId;
+    const liarGone = await kick({ game: 'liar', playerId: liarId });
+    check('라이어 참가자도 내보낼 수 있다', liarGone.status === 200 && (await listOf('liar')).length === 0 && (await closed(liar)) && liar.raw.some((r) => JSON.parse(r).type === 'kicked'));
+
+    // 내보낸 뒤 새로 접속하면 다시 들어올 수 있다(막는 것이 아니다)
+    const back = await join('poker', '라마바');
+    sockets.push(back);
+    check('내보낸 사람도 다시 접속하면 새로 입장한다', (await listOf('poker')).some((p) => p.nickname === '라마바' && p.connected));
+
+    // 잘못된 요청
+    const badKick = {
+      '없는 게임': await kick({ game: 'nothing', playerId: 'x' }),
+      '프로토타입 이름(constructor)': await kick({ game: 'constructor', playerId: 'x' }),
+      '게임 없음': await kick({ playerId: 'x' }),
+      '참가자가 문자열이 아님': await kick({ game: 'poker', playerId: { a: 1 } }),
+      '없는 참가자': await kick({ game: 'poker', playerId: 'nobody' }),
+    };
+    for (const [name, res] of Object.entries(badKick)) check(`${name} 강퇴는 거절된다`, res.status >= 400 && res.status < 500, `${res.status} ${res.text.slice(0, 80)}`);
+    check('GET으로는 강퇴할 수 없다', (await request('GET', '/order/api/kick')).status === 404);
+    const forgedKick = await request('POST', '/order/api/kick', { raw: JSON.stringify({ game: 'poker', playerId: target.id }), type: 'text/plain' });
+    check('JSON이 아닌 형식(다른 사이트의 폼)으로는 강퇴할 수 없다', forgedKick.status === 415 && (await listOf('poker')).some((p) => p.id === target.id));
   } finally {
     for (const c of sockets) { try { c.ws.close(); } catch { /* 이미 닫힘 */ } }
     await server.stop();

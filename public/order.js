@@ -65,8 +65,10 @@
           info.appendChild(el('span', 'chips', money(p.chips)));
         }
         row.appendChild(info);
-        if (game.chips) row.appendChild(depositForm(game, p));
-        else row.appendChild(el('span'));
+        var actions = el('span', 'actions');
+        if (game.chips) actions.appendChild(depositForm(game, p));
+        actions.appendChild(kickButton(game, p));
+        row.appendChild(actions);
         section.appendChild(row);
       });
       box.appendChild(section);
@@ -76,6 +78,20 @@
     $('sum-portal').textContent = data.portal;
     stampText = new Date(data.serverTime).toLocaleTimeString() + ' 기준';
     $('stamp').textContent = stampText;
+  }
+
+  function kickButton(game, p) {
+    var button = el('button', 'kick', '강퇴');
+    button.type = 'button';
+    button.setAttribute('aria-label', p.nickname + ' 강퇴');
+    button.addEventListener('click', function () {
+      if (!window.confirm(game.label + ' · ' + p.nickname + '님을 방에서 내보낼까요?\n(진행 중인 판이면 그 판에서도 빠집니다. 다시 접속하면 새로 들어올 수 있습니다)')) return;
+      button.disabled = true;
+      api('/order/api/kick', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: game.key, playerId: p.id }) })
+        .then(function (body) { notice(game.label + ' · ' + p.nickname + '님을 내보냈습니다.'); render(body.state); })
+        .catch(function (err) { notice(err.message, true); button.disabled = false; });
+    });
+    return button;
   }
 
   function depositForm(game, p) {
