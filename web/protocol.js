@@ -105,6 +105,12 @@ const CARD_GAME_MESSAGES = {
     ...CARD_COMMON,
     hit: (m) => (Number.isInteger(m.cell) && m.cell >= 0 && m.cell < 100 && Number.isFinite(m.power) && m.power >= 0 && m.power <= 1 ? null : 'cell/power'),
   },
+  // 러시안룰렛: 실린더 돌리기와 방아쇠 당기기뿐이다. 총알 위치는 서버만 안다.
+  roulette: {
+    ...CARD_COMMON,
+    spin: () => null,
+    pull: () => null,
+  },
   // 클루: 굴리기·비밀 통로·이동(방 이름 또는 x,y 칸)·추측·카드 보여 주기·고발·차례 끝내기. 카드 이름이 맞는지는 방이 본다.
   clue: {
     ...CARD_COMMON,
