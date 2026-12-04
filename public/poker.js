@@ -160,7 +160,9 @@
       return '<div class="player ' + (player.id === state.turnPlayerId ? 'turn' : '') + '" role="button" tabindex="0" title="대기 중 선택하면 기부할 수 있습니다" data-id="' + player.id + '" data-initial="' + escapeHtml(initial) + '"><b>' + escapeHtml(player.nickname) + (player.id === state.you.id ? ' (나)' : '') + '</b><small>' + chipLine(player) + '</small><span class="status">' + status + '</span></div>';
     }).join('');
 
-    var canSeeTable = state.phase !== 'betting' || (state.you.inRound && !you.isFolded);
+    // 폴드해도 이번 판에 카드를 받았다면 남은 판을 계속 볼 수 있다(서버도 그렇게 보낸다 - web/poker-room.js stateFor).
+    // 예전에는 폴드하면 테이블이 통째로 비어서 "남은 판을 관전하고 있습니다"라면서 아무것도 볼 수 없었다.
+    var canSeeTable = state.phase !== 'betting' || state.you.inRound;
     $('cards').innerHTML = (canSeeTable ? state.players : []).filter(function (player) { return player.card; }).map(function (player) {
       var red = !player.card.hidden && (player.card.suit === '♥' || player.card.suit === '♦');
       return '<div class="seat ' + (player.isFolded ? 'folded' : '') + '"><div class="card ' + (player.card.hidden ? 'hidden-card ' : '') + (red ? 'red' : '') + '">' + cardLabel(player.card) + '</div><b>' + escapeHtml(player.nickname) + (player.id === state.you.id ? ' (나)' : '') + '</b></div>';
