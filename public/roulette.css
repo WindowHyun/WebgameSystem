@@ -28,3 +28,17 @@
 .sound-row button.small{min-height:30px;padding:0 10px;font-size:12px}
 .sound-row button[aria-pressed=false]{opacity:.6}
 @media(max-width:760px){#board{padding:10px 6px}}
+
+/* 방아쇠를 당길 때 뜨는 짤: 무대를 덮고 천천히 다가오다가 사라진다. 사라진 직후에 총이 발사된다. */
+.meme{position:absolute;inset:0;background:#000;pointer-events:none;animation:memeIn .14s ease-out both}
+.meme.hidden{display:none}
+.meme img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 32%;animation:memeZoom 2.2s linear both}
+.meme-shade{position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,transparent 45%,#000000b3 100%);animation:memePulse .7s ease-in-out infinite alternate}
+.meme.leaving{animation:memeOut .12s ease-in both}
+@keyframes memeIn{0%{opacity:0;transform:scale(1.12)}100%{opacity:1;transform:scale(1)}}
+@keyframes memeOut{0%{opacity:1}100%{opacity:0}}
+@keyframes memeZoom{0%{transform:scale(1)}100%{transform:scale(1.09)}}
+@keyframes memePulse{0%{opacity:.55}100%{opacity:1}}
+.sound-row{gap:6px}
+.sound-row button[aria-pressed=false]{opacity:.6}
+@media(prefers-reduced-motion:reduce){.meme,.meme img,.meme-shade{animation:none}}
