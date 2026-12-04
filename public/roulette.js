@@ -183,7 +183,25 @@ if (renderer) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.ton
 
 var scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0e0707);
-scene.fog = new THREE.Fog(0x0e0707, 32, 64);
+scene.fog = new THREE.Fog(0x0e0707, 38, 70);
+(function backdrop() {
+  var c = document.createElement('canvas');
+  c.width = 4; c.height = 256;
+  var g = c.getContext('2d');
+  var grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, '#07040a');
+  grad.addColorStop(0.45, '#1c0f12');
+  grad.addColorStop(0.58, '#3a1c14');   // 지평선 쪽은 따뜻하게
+  grad.addColorStop(0.7, '#150a0a');
+  grad.addColorStop(1, '#070404');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 4, 256);
+  var texture = new THREE.CanvasTexture(c);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  var dome = new THREE.Mesh(new THREE.SphereGeometry(55, 24, 16), new THREE.MeshBasicMaterial({ map: texture, side: THREE.BackSide, fog: false }));
+  scene.add(dome);
+  scene.background = null;
+})();
 var camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
 var OVERVIEW_POS = new THREE.Vector3(0, 23, 21);
 var OVERVIEW_LOOK = new THREE.Vector3(0, -0.5, 1.4);
@@ -274,7 +292,7 @@ function stepEffects(dt) {
 
 // ── 리볼버 ──────────────────────────────────────────────────────────
 // 총구가 +x, 위가 +y, 카메라 쪽이 +z. 실린더는 x축을 중심으로 돈다. 프레임·손잡이는 옆모습 윤곽을 뽑아 만들어 둥글게 다듬는다.
-var BLUED = new THREE.MeshStandardMaterial({ color: 0x3a4149, metalness: 0.85, roughness: 0.34 });
+var BLUED = new THREE.MeshStandardMaterial({ color: 0x59636e, metalness: 0.9, roughness: 0.28 });
 var NICKEL = new THREE.MeshStandardMaterial({ color: 0xb9c0c8, metalness: 0.9, roughness: 0.26 });
 var DARK = new THREE.MeshStandardMaterial({ color: 0x14171b, metalness: 0.5, roughness: 0.5 });
 var BRASS = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.85, roughness: 0.32 });
@@ -847,6 +865,7 @@ function aimCamera(dt) {
   closePos.set(dx * (FIG_R - CAM_D), HEAD_Y + 1.1, dz * (FIG_R - CAM_D));
   closeLook.set(dx * FIG_R - tx * 1.9, HEAD_Y - 0.15, dz * FIG_R - tz * 1.9);
   var e = easeInOut(cam.c);
+  rigs.forEach(function (rig) { rig.label.sprite.material.opacity = 1 - 0.85 * e; });
   camGoal.copy(OVERVIEW_POS).lerp(closePos, e);
   lookGoal.copy(OVERVIEW_LOOK).lerp(closeLook, e);
   camera.position.copy(camGoal);
