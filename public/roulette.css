@@ -1,0 +1,30 @@
+/* 러시안룰렛 - 포커 화면(poker.css, responsive-fixes.css)의 틀 위에 3D 장면만 얹는다. */
+.roulette-page .round-info:after{content:none}
+#board{display:flex;flex:1;flex-direction:column;align-items:center;gap:12px;padding:14px;border:1px solid #2a1010;border-radius:8px;background:#1a0f0f;box-shadow:inset 0 0 0 6px #ffffff12;color:#fff}
+#stage{position:relative;width:100%;max-width:640px;aspect-ratio:1/1;overflow:hidden;border-radius:8px}
+#scene{display:block;width:100%;height:100%;touch-action:manipulation}
+#scene.can-click{cursor:pointer}
+.banner{position:absolute;left:50%;top:10px;transform:translateX(-50%);width:max-content;max-width:90%;padding:8px 16px;border-radius:18px;background:#fff8e6;color:#3f2e00;font-size:14px;font-weight:700;text-align:center;pointer-events:none}
+.banner.bang{background:#d72c0d;color:#fff}
+.banner.hidden,.result.hidden{display:none}
+#flash{position:absolute;inset:0;background:radial-gradient(circle,#fff6c8 0%,#ff7a2e 45%,#7a0d0d 100%);opacity:0;pointer-events:none}
+#flash.on{animation:flash .55s ease-out}
+@keyframes flash{0%{opacity:.9}100%{opacity:0}}
+.result{width:100%;max-width:560px;padding:12px 14px;border-radius:8px;background:#fff8e6;color:#3f2e00;font-size:14px;line-height:1.6}
+.result b{display:block;margin-bottom:4px;font-size:16px}
+.result ol{margin:6px 0 0;padding:0;list-style:none}
+.rules{max-width:620px;font-size:13px;line-height:1.6}
+.rules b{display:block;color:#fff}
+.rules p{margin:4px 0 0}
+.rules strong{color:#ecb22e}
+#status-chip.low{background:#fcebeb;color:#a52323}
+#turn-controls:not(.hidden){display:flex;flex-direction:column;align-items:stretch}
+#turn-controls .main-actions{display:flex;gap:8px;width:100%}
+#turn-controls button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;user-select:none;-webkit-user-select:none}
+#turn-controls button small{font-size:11px;font-weight:400;opacity:.85}
+#turn-controls button.danger{border-color:#a52323;background:#c62d2d}
+@media(hover:hover){#turn-controls button.danger:hover:not(:disabled){background:#a52323}}
+.sound-row{display:flex;justify-content:flex-end;padding:0 12px 6px}
+.sound-row button.small{min-height:30px;padding:0 10px;font-size:12px}
+.sound-row button[aria-pressed=false]{opacity:.6}
+@media(max-width:760px){#board{padding:10px 6px}}

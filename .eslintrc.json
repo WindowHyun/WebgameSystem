@@ -22,7 +22,7 @@
       "globals": { "WebSocket": "readonly" }
     },
     {
-      "files": ["public/penguin.js"],
+      "files": ["public/penguin.js", "public/roulette.js"],
       "parserOptions": { "ecmaVersion": 2022, "sourceType": "module" }
     }
   ]
