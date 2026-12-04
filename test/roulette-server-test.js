@@ -54,25 +54,27 @@ async function until(condition, label) {
     await until(() => a.state.readyCount === 2, '준비');
     send(a, { type: 'start' });
     await until(() => a.state.phase === 'playing' && b.state.phase === 'playing', '시작');
-    check('두 사람이 시작하면 각자 총을 받고 첫 사람 차례다', a.state.guns.length === 2 && a.state.turnId === a.welcome.playerId && b.state.you.myTurn === false);
+    // 시작 순서는 판마다 섞이므로 누가 먼저인지 보고 첫 사람/둘째 사람으로 부른다.
+    const [first, second] = a.state.turnId === a.welcome.playerId ? [a, b] : [b, a];
+    check('두 사람이 시작하면 각자 총을 받고 한 사람만 첫 차례다', a.state.guns.length === 2 && first.state.you.myTurn === true && second.state.you.myTurn === false);
 
-    send(b, { type: 'pull' });
-    await until(() => b.errors.length === 1, '차례 아님');
-    check('내 차례가 아니면 거절된다', b.errors[0] === '내 차례가 아닙니다.');
+    send(second, { type: 'pull' });
+    await until(() => second.errors.length === 1, '차례 아님');
+    check('내 차례가 아니면 거절된다', second.errors[0] === '내 차례가 아닙니다.');
 
-    send(a, { type: 'spin', power: 9 });
-    await until(() => a.state.last && a.state.last.action === 'spin', '돌리기');
-    check('실린더를 돌리면 상대 화면에도 돌렸다고 간다', b.state.last.action === 'spin' && b.state.last.by === a.welcome.playerId && b.state.guns[0].spins === 1);
+    send(first, { type: 'spin', power: 9 });
+    await until(() => first.state.last && first.state.last.action === 'spin', '돌리기');
+    check('실린더를 돌리면 상대 화면에도 돌렸다고 간다', second.state.last.action === 'spin' && second.state.last.by === first.welcome.playerId && second.state.guns[0].spins === 1);
 
-    send(a, { type: 'pull' });
-    await until(() => a.state.last.action === 'pull', '당기기');
-    check('방아쇠를 당기면 결과가 모두에게 가고(안전하면 차례가 넘어간다)', b.state.last.action === 'pull' && (b.state.last.bang ? a.state.guns[0].out : b.state.you.myTurn));
+    send(first, { type: 'pull' });
+    await until(() => first.state.last.action === 'pull', '당기기');
+    check('방아쇠를 당기면 결과가 모두에게 가고(안전하면 차례가 넘어간다)', second.state.last.action === 'pull' && (second.state.last.bang ? first.state.guns[0].out : second.state.you.myTurn));
 
     const leaked = [...a.raw, ...b.raw].some((text) => /"chambers":\[|"pos":|"gun":/.test(text));
     check('어느 약실에 총알이 있는지는 상태 메시지에 실리지 않는다', !leaked);
 
     await until(() => portal.games && portal.games.roulette && portal.games.roulette.playerCount === 2, '포털');
-    check('포털이 인원과 진행 상태를 알려 준다', ['진행중', '종료'].includes(portal.games.roulette.status));
+    check('포털이 인원과 진행 상태를 알려 준다', ['진행중', '진행 대기중'].includes(portal.games.roulette.status));
 
     const base = `http://127.0.0.1:${PORT}`;
     const files = await Promise.all(['roulette.html', 'roulette.js', 'roulette.css', 'three.module.min.js', 'three.core.min.js'].map((name) => fetch(`${base}/${name}`)));

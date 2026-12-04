@@ -63,6 +63,18 @@ function createRouletteRoom(options) {
   const currentSeat = () => (phase === 'playing' ? seats[turn] || null : null);
   const inGame = (id) => { const seat = seatOf(id); return phase === 'playing' && !!seat && !seat.left; };
   const pick = (n) => Math.min(n - 1, Math.floor(random() * n));
+  const shuffleOrder = opts.shuffleOrder !== false;
+
+  /** 시작 순서를 섞는다(Fisher-Yates). 먼저 당기는 사람이 불리하므로 입장 순서로 고정하지 않는다. */
+  function shuffled(list) {
+    const out = list.slice();
+    if (!shuffleOrder) return out;
+    for (let i = out.length - 1; i > 0; i -= 1) {
+      const j = pick(i + 1);
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  }
 
   const pause = createCoverPause({
     setTimer: safeTimeout, clearTimer: clearTimeout, unref: true, maxPauseMs: opts.maxCoverPauseMs,
@@ -293,7 +305,7 @@ function createRouletteRoom(options) {
     const starter = find(id);
     if (!starter || !starter.connected) return '방에 참가한 뒤 시작할 수 있습니다.';
     if (phase === 'playing') return '이미 게임이 진행 중입니다.';
-    const going = readyPlayers();
+    const going = shuffled(readyPlayers());
     if (going.length < MIN_PLAYERS) return '준비한 참가자가 없습니다. 준비를 눌러 주세요.';
     if (going.length > MAX_PLAYERS) return `러시안룰렛은 ${MAX_PLAYERS}명까지 할 수 있습니다. 준비한 사람을 ${MAX_PLAYERS}명 이하로 맞춰 주세요.`;
     seats = going.map((p) => ({ id: p.id, nickname: p.nickname, out: false, left: false, safe: 0, pulls: 0, spins: 0, gun: loadGun() }));

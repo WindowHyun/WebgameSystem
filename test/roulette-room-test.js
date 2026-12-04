@@ -22,7 +22,7 @@ function seeded(seed) {
 
 /** n명이 들어와 준비하고 시작한 방. */
 function startRoom(n, options) {
-  const room = createRouletteRoom({ random: seeded(7), turnTimeoutMs: 0, ...options });
+  const room = createRouletteRoom({ random: seeded(7), turnTimeoutMs: 0, shuffleOrder: false, ...options });
   const ids = [];
   for (let i = 0; i < n; i += 1) {
     const joined = room.join({ nickname: `P${i + 1}` });
@@ -49,6 +49,29 @@ console.log('\n=== 시작 ===');
   check('첫 번째 사람 차례로 시작한다', state.turnId === ids[0] && state.you.myTurn && room.stateFor(ids[1]).you.myTurn === false);
   const json = JSON.stringify(room.stateFor(ids[1]));
   check('화면에 보내는 상태에 총알 위치가 없다', !/chambers":\[/.test(json) && !json.includes('"pos"') && !('gun' in state.guns[0]));
+}
+{
+  // 시작 순서: 입장 순서로 고정하지 않고 판마다 섞는다.
+  const firsts = new Set();
+  const firstTurns = new Set();
+  let everyoneSeated = true;
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const room = createRouletteRoom({ random: seeded(seed * 104729 + 13), turnTimeoutMs: 0 });
+    const ids = [];
+    for (let i = 0; i < 4; i += 1) {
+      const joined = room.join({ nickname: `P${i + 1}` });
+      ids.push(joined.playerId);
+      room.setReady(joined.playerId, true);
+    }
+    room.begin(ids[0]);
+    const state = room.stateFor(ids[0]);
+    firsts.add(state.guns[0].nickname);
+    firstTurns.add(state.guns.find((g) => g.id === state.turnId).nickname);
+    everyoneSeated = everyoneSeated && state.guns.length === 4 && new Set(state.guns.map((g) => g.id)).size === 4;
+    room.dispose();
+  }
+  check('시작 순서가 판마다 섞여 방을 만든 사람이 늘 첫 차례가 아니다', firsts.size === 4 && firstTurns.size === 4);
+  check('섞어도 준비한 사람이 모두 한 번씩 자리에 앉는다', everyoneSeated);
 }
 {
   const lonely = createRouletteRoom();
@@ -131,7 +154,7 @@ console.log('\n=== 탈락·종료 ===');
 
 console.log('\n=== 제한시간·나감 ===');
 {
-  const room = createRouletteRoom({ random: seeded(3), turnTimeoutMs: 60 });
+  const room = createRouletteRoom({ random: seeded(3), turnTimeoutMs: 60, shuffleOrder: false });
   const a = room.join({ nickname: 'A' }).playerId;
   const b = room.join({ nickname: 'B' }).playerId;
   room.setReady(a, true); room.setReady(b, true);
