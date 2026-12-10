@@ -7,7 +7,8 @@
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="stylesheet" href="poker.css?v=5">
   <link rel="stylesheet" href="responsive-fixes.css?v=8">
-  <link rel="stylesheet" href="penguin.css?v=3">
+  <link rel="stylesheet" href="penguin.css?v=4">
+  <link rel="stylesheet" href="common.css?v=1">
 </head>
 <body class="poker-page penguin-page">
   <div id="app">
@@ -26,12 +27,10 @@
       <section id="table">
         <div class="round-info"><span id="status-chip">1~4명</span><span id="message">참가자들이 준비하면 시작할 수 있습니다.</span></div>
         <div id="board">
+          <details class="rules-fold play-only"><summary>규칙 보기</summary><div class="rules"><p>얼음 한 칸을 고르고 버튼을 <strong>꾹 눌러 세기</strong>를 정해 두드립니다. 약하면 조금 내려앉고, 세면 떨어지며 옆 얼음도 흔들립니다. 양옆에서 끼워 주지 못한 얼음은 떨어집니다. <strong>펭귄을 떨어뜨린 사람은 탈락</strong>하고 마지막까지 남은 사람이 이깁니다. 혼자 하면 몇 번 버티는지 겨룹니다.</p></div></details>
           <div id="result" class="result hidden"></div>
           <div id="stage"><canvas id="scene" aria-label="얼음판"></canvas><div id="banner" class="banner hidden" role="status"></div></div>
-          <div class="rules">
-            <b>규칙</b>
-            <p>얼음 한 칸을 고르고 버튼을 <strong>꾹 눌러 세기</strong>를 정해 두드립니다. 약하면 조금 내려앉고, 세면 떨어지며 옆 얼음도 흔들립니다. 양옆에서 끼워 주지 못한 얼음은 떨어집니다. <strong>펭귄을 떨어뜨린 사람은 탈락</strong>하고 마지막까지 남은 사람이 이깁니다. 혼자 하면 몇 번 버티는지 겨룹니다.</p>
-          </div>
+          <div id="rules" class="rules lobby-only"><b>펭귄 얼음 깨기 규칙</b><p>얼음 한 칸을 고르고 버튼을 <strong>꾹 눌러 세기</strong>를 정해 두드립니다. 약하면 조금 내려앉고, 세면 떨어지며 옆 얼음도 흔들립니다. 양옆에서 끼워 주지 못한 얼음은 떨어집니다. <strong>펭귄을 떨어뜨린 사람은 탈락</strong>하고 마지막까지 남은 사람이 이깁니다. 혼자 하면 몇 번 버티는지 겨룹니다.</p></div>
         </div>
       </section>
 
@@ -52,7 +51,7 @@
   <div id="start-confirm" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="start-confirm-title"><div class="modal-card"><small>게임 시작</small><h2 id="start-confirm-title"></h2><p id="start-confirm-ready"></p><p id="start-confirm-waiting"></p><div><button id="start-cancel" class="secondary" data-help="시작하지 않고 돌아갑니다.">취소</button><button id="start-go" data-help="준비한 참가자들과 새 게임을 시작합니다.">시작하기</button></div></div></div>
   <div id="error" role="alert"></div>
   <script src="game-socket.js?v=3"></script><script src="join-next.js?v=1"></script>
-  <script type="module" src="penguin.js?v=2"></script>
+  <script type="module" src="penguin.js?v=3"></script>
   <script src="mobile.js?v=4"></script>
   <script src="cover.js?v=14"></script>
 </body>

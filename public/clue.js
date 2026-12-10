@@ -775,10 +775,11 @@
     $('roll').textContent = '주사위 굴리기';
     // "○○님이 하는 중"은 지도 위 배너로 보여 준다(내 차례가 아니면 아래 버튼 줄은 숨겨진다).
     var banner = $('turn-banner');
-    banner.classList.toggle('hidden', !playing);
     banner.classList.toggle('mine', !spinning && !!you.myTurn);
     // 폰에서는 주사위 칸이 지도 한참 아래라, 나온 눈은 배너에도 적어 둔다.
     var diceText = playing && state.dice ? ' · 🎲 ' + state.dice[0] + '+' + state.dice[1] + '=' + (state.dice[0] + state.dice[1]) : '';
+    // 내 차례라는 말은 위의 노란 안내 줄에 이미 있다. 같은 띠를 두 번 보여 주지 않고, 주사위 눈이 나온 뒤에만 띄운다.
+    banner.classList.toggle('hidden', !playing || (!spinning && !!you.myTurn && !diceText));
     banner.textContent = !playing ? '' : spinning ? '순서 정하는 중…' : (you.myTurn ? '내 차례입니다' : ((waitName || turnName) ? (waitName || turnName) + '님이 하는 중' : '대기 중')) + diceText;
 
     if (!spinning) setHtml('history', state.history.slice().reverse().map(function (item) { return '<div>' + escapeHtml(item.text) + '</div>'; }).join(''));

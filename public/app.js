@@ -510,6 +510,7 @@ function resetRoomScreen() {
 }
 
 $('leave-btn').onclick = leaveRoom;
+$('back-btn').onclick = leaveRoom; // 다른 게임 화면과 같은 자리의 ← 버튼
 var profileMenu = document.createElement('div');
 profileMenu.id = 'profile-menu';
 profileMenu.className = 'hidden';

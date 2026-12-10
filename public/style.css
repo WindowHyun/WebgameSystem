@@ -85,8 +85,12 @@ li.offline .p-avatar { opacity:.5; }
 
 /* ───────────────── 상단 바 ───────────────── */
 #main { flex:1; display:flex; flex-direction:column; min-width:0; }
-#topbar { display:flex; align-items:center; justify-content:space-between; padding:10px 20px; border-bottom:1px solid #E4E4E6; background:#fff; }
-#topbar h2 { font-size:15px; margin:0; }
+#topbar { display:flex; align-items:center; gap:10px; padding:10px 20px; border-bottom:1px solid #E4E4E6; background:#fff; }
+/* 뒤로 가기: 다른 게임 화면의 .back과 같은 모양 */
+#back-btn { flex:0 0 auto; width:34px; height:34px; min-height:0; display:grid; place-items:center; padding:0; border:1px solid #D8D8DA; border-radius:6px; background:#fff; color:#1D1C1D; font-size:20px; cursor:pointer; }
+@media (hover:hover) { #back-btn:hover { background:#F5F5F7; } }
+@media (max-width:760px) { #back-btn { width:44px; height:44px; } }
+#topbar h2 { min-width:0; margin:0 auto 0 0; overflow:hidden; font-size:15px; text-overflow:ellipsis; white-space:nowrap; }
 #topbar-actions { display:flex; align-items:center; gap:8px; }
 
 /* 슬랙처럼 사람 아이콘 + 숫자만 */

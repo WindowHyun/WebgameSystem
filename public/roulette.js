@@ -588,7 +588,7 @@ function buildRigs(seats) {
     fig.group.position.set(d.x * FIG_R, FLOOR, d.z * FIG_R);
     fig.group.rotation.y = Math.atan2(-d.x, -d.z);
     var label = labelSprite();
-    label.sprite.position.set(d.x * 7.7, 0.55, d.z * 7.7);
+    label.sprite.position.set(d.x * FIG_R + t.x * 3.5, HEAD_Y - 0.4, d.z * FIG_R + t.z * 3.5); // 마네킹 옆(총을 드는 반대쪽) - 몸과 총을 가리지 않는다
     scene.add(gun.root, fig.group, label.sprite);
     ['right', 'left'].forEach(function (side) { var a = fig.arms[side]; scene.add(a.upper, a.fore, a.elbow, a.shoulder, a.hand); });
     // 겨눈 자세: 오른손(화면 왼쪽)으로 총을 잡아 총구를 관자놀이에 댄다. 총은 머리 옆으로 길게 뻗는다.
@@ -865,7 +865,8 @@ function aimCamera(dt) {
   closePos.set(dx * (FIG_R - CAM_D), HEAD_Y + 1.1, dz * (FIG_R - CAM_D));
   closeLook.set(dx * FIG_R - tx * 1.9, HEAD_Y - 0.15, dz * FIG_R - tz * 1.9);
   var e = easeInOut(cam.c);
-  rigs.forEach(function (rig) { rig.label.sprite.material.opacity = 1 - 0.85 * e; });
+  // 클로즈업에서는 이름표를 완전히 지운다. 흐리게 남기면 몸과 총 위에 겹쳐 글자도 그림도 안 읽힌다.
+  rigs.forEach(function (rig) { rig.label.sprite.material.opacity = Math.max(0, 1 - 2 * e); });
   camGoal.copy(OVERVIEW_POS).lerp(closePos, e);
   lookGoal.copy(OVERVIEW_LOOK).lerp(closeLook, e);
   camera.position.copy(camGoal);
@@ -1058,6 +1059,7 @@ function render() {
   var alive = state.guns.filter(function (g) { return !g.out && !g.left; }).length;
   $('alive').textContent = state.guns.length ? alive + '/' + state.guns.length : '-';
   $('lobby').classList.toggle('hidden', playing);
+  document.body.dataset.myturn = playing && you.myTurn ? '1' : '';
   $('turn-controls').classList.toggle('hidden', !(playing && you.inGame && !you.out));
   $('ready').textContent = you.ready ? '준비 취소' : '준비';
   $('start').disabled = !state.canStart;

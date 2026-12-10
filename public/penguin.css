@@ -8,10 +8,6 @@
 .result{width:100%;max-width:560px;padding:12px 14px;border-radius:8px;background:#fff8e6;color:#3f2e00;font-size:14px;line-height:1.6}
 .result b{display:block;margin-bottom:4px;font-size:16px}
 .result ol{margin:6px 0 0;padding:0;list-style:none}
-.rules{max-width:620px;font-size:13px;line-height:1.6}
-.rules b{display:block;color:#fff}
-.rules p{margin:4px 0 0}
-.rules strong{color:#ecb22e}
 #status-chip.low{background:#fcebeb;color:#a52323}
 #turn-controls:not(.hidden){display:flex;flex-direction:column;align-items:stretch}
 #turn-controls .main-actions{display:flex;width:100%}

@@ -1,11 +1,5 @@
 /* 클루 - 포커 화면(poker.css, responsive-fixes.css)의 틀 위에 보드·주사위·추리 노트만 얹는다. */
 
-.clue-page .round-info:after{content:none}
-/* 내 차례(또는 내가 카드를 보여 줄 차례)에는 안내 줄을 금색으로 띄운다. */
-.clue-page .round-info{padding:10px 12px;border:1px solid #e4e4e6;border-radius:10px;background:#f8f8f8}
-.clue-page[data-myturn="1"] .round-info{border-color:#ecb22e;background:#fff4d1}
-.clue-page[data-myturn="1"] .round-info span:first-child{background:#ecb22e;color:#3f2e00}
-
 /* 참가자 목록의 아바타를 그 사람의 말 색으로 */
 .clue-page .player[data-suspect="scarlett"]:before{background:#d72c0d}
 .clue-page .player[data-suspect="mustard"]:before{background:#ecb22e}
@@ -51,7 +45,6 @@
 .turn-banner.mine{background:#ecb22e;border-color:#ecb22e;color:#3f2e00}
 .turn-banner.hidden{display:none}
 .below{width:76.5%;margin:0 auto;display:flex;flex-direction:column;gap:10px;min-width:0}
-.below .controls{margin:0;padding:0}
 .below-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
 .below-row>.panel.hidden{display:none}
 .log-col{display:flex;flex-direction:column;gap:10px;min-width:0}
@@ -129,8 +122,7 @@
 .notebook .hint{margin:8px 0 0;color:#8d8d8f;font-size:11px;line-height:1.5}
 
 #status-chip.low{background:#fcebeb;color:#a52323}
-#turn-controls .main-actions{width:100%;flex-wrap:wrap}
-#turn-controls button{flex:1 1 120px}
+#turn-controls .main-actions{flex-wrap:wrap}
 #turn-controls button.hidden{display:none}
 @media(max-width:1199px){
   .clue-grid{grid-template-columns:minmax(0,1fr)}
@@ -301,8 +293,8 @@
   .clue-page .rules-fold:not([open]){position:absolute;top:10px;left:12px;width:auto;z-index:2}
   .clue-page .rules-fold summary{padding:4px 10px;font-size:12px}
   .clue-grid{max-width:1560px;grid-template-columns:clamp(210px,17vw,280px) minmax(0,1fr) clamp(240px,19vw,300px);gap:14px}
-  /* 지도 너비: 화면 높이에서 위(상단바·안내·여백 ≈122px)와 아래(조작 줄·내 카드·힌트 ≈185px)를 뺀 만큼. 1440×900에서 예전의 95% 안팎. */
-  .map-col{--map-w:min(100%,max(420px,calc((100svh - 305px) * .96)))}
+  /* 지도 너비: 화면 높이에서 위(상단바·안내·여백 ≈135px)와 아래(내 카드·힌트 ≈140px, 화면에 붙는 버튼 줄 ≈70px)를 뺀 만큼. */
+  .map-col{--map-w:min(100%,max(380px,calc((100svh - 368px) * .96)))}
   /* 안내 배너("내 차례입니다")는 위 안내 줄과 겹치고, 주사위 눈은 오른쪽에 있어서 넓은 화면에서는 줄인다. */
   .turn-banner{display:none}
   .log-col{padding-top:30px}

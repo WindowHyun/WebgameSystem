@@ -1,0 +1,136 @@
+/* 모든 게임 화면이 같이 쓰는 모양: 안내 줄(차례 띠) · 아래 버튼 줄 · 규칙 상자 · 판 크기.
+   각 게임의 CSS 뒤에 맨 마지막으로 불러온다. 뱅!은 자기 화면 구성을 쓰므로 불러오지 않는다. */
+
+/* ── 안내 줄 = 차례 띠. 내 차례(body[data-myturn="1"])에만 노란색이다. 홀덤의 .strip과 같은 모양. ── */
+.round-info{align-items:center;gap:10px;min-height:50px;margin-bottom:12px;padding:10px 14px;border:1px solid #e4e4e6;border-radius:8px;background:#f8f8f8}
+.round-info:after{content:none;display:none}
+.round-info #message{min-width:0;color:#1d1c1d;font-size:14px;font-weight:700;line-height:1.4}
+.round-info>span:first-child{flex:0 0 auto;padding:3px 8px;border-radius:4px;background:#e8f5fa;color:#1264a3;font-size:12px;font-weight:700}
+.turn-time{flex:0 0 auto;margin-left:auto;color:#616061;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.turn-time:empty{display:none}
+.turn-time.urgent{color:#b5240a}
+body[data-myturn="1"] .round-info{border-color:#ecb22e;background:#ecb22e}
+body[data-myturn="1"] .round-info #message{color:#3f2e00;font-size:17px}
+body[data-myturn="1"] .round-info>span:first-child{background:#fff3cd;color:#3f2e00}
+body[data-myturn="1"] .turn-time{color:#3f2e00}
+@media(max-width:760px){
+  .round-info{gap:8px;min-height:0;margin-bottom:8px;padding:7px 10px}
+  .round-info #message{font-size:12px;line-height:1.35}
+  body[data-myturn="1"] .round-info #message{font-size:13px}
+  .turn-time{font-size:18px}
+}
+
+/* ── 아래 버튼 줄. 넓은 화면에서는 어느 게임이든 화면 아래에 붙고, 높이는 44px이며,
+      포기·폴드처럼 되돌릴 수 없는 것은 왼쪽 끝, 가장 중요한 버튼은 오른쪽 끝에 둔다.
+      (폰은 poker.css의 두 칸 배치를 그대로 쓴다.) ── */
+@media(min-width:761px){
+  .controls{position:sticky;bottom:0;z-index:6;justify-content:flex-end;min-height:69px;box-shadow:0 -4px 12px #0000000f}
+  .controls button{min-height:44px}
+  .controls input{height:44px}
+  .controls .main-actions{margin-left:auto}
+  .controls .main-actions>button{min-width:120px}
+  .controls>.text-button{order:-1;margin:0 auto 0 0}
+  #betting>#allin{order:1}
+  #betting>.raise-setting{order:2}
+  #betting>#call{order:3;min-width:140px}
+  #focus-controls>.star-button,#play-controls>.star-button{order:1}
+  #focus-controls>#focus,#play-controls>#play{order:2;min-width:160px}
+  #live-controls>#remove{order:1}
+  #live-controls>#next{order:2}
+  #live-controls>#guess{order:3;min-width:140px}
+
+  .holdem-page #betting>.danger{order:-1;margin:0 auto 0 0;padding:0 24px 0 0;border-right:1px solid #d8d8da;border-left:0}
+  .holdem-page #betting>.safe{order:1;justify-content:flex-end}
+  .holdem-page #betting .safe>.raise-box{order:1}
+  .holdem-page #betting .safe>#raise{order:2}
+  .holdem-page #betting .safe>#call{order:3;min-width:140px}
+  .holdem-page #betting>.controls-note{order:2;text-align:right}
+  .holdem-page #betting #call,.holdem-page #betting #allin,.holdem-page #betting #fold{min-height:44px}
+
+  .yacht-page #score{order:1}
+  .yacht-page #roll{order:2;min-width:160px}
+
+  .penguin-page #turn-controls:not(.hidden){flex-direction:row;align-items:center;gap:20px}
+  .penguin-page .power{flex:1;width:auto;margin:0}
+  .penguin-page #turn-controls .main-actions{width:auto}
+  .penguin-page #turn-controls #hit{flex:none;min-width:240px}
+
+  .roulette-page #turn-controls:not(.hidden){flex-direction:row;justify-content:flex-end}
+  .roulette-page #turn-controls .main-actions{width:auto}
+  .roulette-page #turn-controls button{flex:none;min-width:180px;min-height:48px}
+
+  .clue-page #turn-controls .main-actions{width:auto;justify-content:flex-end}
+  .clue-page #turn-controls button{flex:0 0 auto}
+  .clue-page #turn-controls #roll{order:2;min-width:160px}
+}
+
+/* ── 규칙 상자. 대기 화면에서는 펼쳐 두고, 게임 중에는 "규칙 보기"로 접어 둔다. ── */
+.rules{width:100%;max-width:640px;margin:auto;padding:18px 22px;border-radius:10px;background:#ffffff14;color:#f4e8f5;font-size:14px;line-height:1.65;text-align:left;text-shadow:none}
+.rules>b{display:block;margin-bottom:8px;color:#fff;font-size:16px}
+.rules p{margin:0 0 8px}
+.rules ul{margin:0;padding:0 0 0 18px}
+.rules li{margin-bottom:3px}
+.rules li b{display:inline;margin:0 6px 0 0;color:#ecb22e;font-size:inherit}
+.rules strong{color:#ecb22e}
+.rules>:last-child{margin-bottom:0}
+.rules-fold{width:100%;color:#fff;font-size:13px}
+.rules-fold summary{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:1px solid #ffffff55;border-radius:18px;color:#f4e8f5;font-weight:700;cursor:pointer;list-style:none}
+.rules-fold summary::-webkit-details-marker{display:none}
+.rules-fold[open] summary{background:#ffffff1f}
+.rules-fold .rules{margin:10px auto 0}
+@media(max-width:760px){.rules{padding:14px;font-size:13px}}
+
+/* 포커·블랙잭: 카드가 없는 동안에는 빈 판 대신 규칙을 보여 준다. */
+.lobby-board{display:none}
+#cards:empty{display:none}
+#cards:empty+.lobby-board{display:flex;flex:1;min-height:330px;align-items:center;justify-content:center;padding:22px 18px;border:1px solid #350d36;border-radius:8px;background:#4a154b;box-shadow:inset 0 0 0 6px #ffffff1a}
+/* 폰: 규칙이 길어도 화면을 늘리지 않는다(빈 판이 있던 자리만 쓰고, 넘치면 그 안에서 스크롤). */
+@media(max-width:760px){#cards:empty+.lobby-board{flex:1 1 0;contain:size;min-height:210px;align-items:flex-start;overflow-y:auto;padding:12px 10px}}
+/* 홀덤: 아직 나눈 카드가 없으면(.seats-empty) 빈 카드 칸 대신 규칙. */
+.holdem-page #cards>.rules{display:none}
+.holdem-page #cards:has(.seats-empty)>.rules{display:block;flex:0 0 auto;margin:0}
+.holdem-page #cards:has(.seats-empty)>:not(.rules){display:none}
+@media(max-width:760px){.holdem-page #cards:has(.seats-empty){flex:1 1 0;contain:size;min-height:210px;justify-content:flex-start;overflow-y:auto}}
+
+/* 펭귄·룰렛: 게임 중에는 규칙을 접어서 3D 화면과 버튼이 한 화면에 들어오게 한다. */
+.play-only{display:none}
+main:has(>#lobby.hidden) .play-only{display:block}
+main:has(>#lobby.hidden) .lobby-only{display:none}
+@media(min-width:761px){
+  .penguin-page #stage,.roulette-page #stage{flex:0 0 auto;width:min(100%,640px,max(300px,calc(100svh - 320px)))}
+}
+
+/* ── 넓은 화면: 큰 판 가운데 카드가 조그맣게 떠 보이지 않게 키운다. ── */
+@media(min-width:1000px) and (min-height:700px){
+  #cards>.seat{font-size:15px}
+  .poker-page:not(.holdem-page) #cards>.seat>.card{width:136px;height:190px;font-size:46px}
+  .blackjack-page #cards .hand{min-height:176px}
+  .blackjack-page #cards .hand>.card{width:126px;height:176px;margin-left:-52px;font-size:42px}
+  .blackjack-page #cards .hand>.card:first-child{margin-left:0}
+  .blackjack-page #cards .hand>.card:not(:last-child){font-size:32px}
+  .mind-page #pile-top{width:132px;height:184px;font-size:58px}
+  .mind-page .mind-hand{min-height:112px}
+  .mind-page .mind-hand .mind-card{width:80px;height:112px;font-size:34px}
+}
+
+/* 홀덤 버튼 줄은 화면에 붙으므로 낮아야 판을 덜 가린다. 넓으면 한 줄, 좁으면 올인·폴드를 세로로 세운다. */
+@media(min-width:1200px){
+  .holdem-page .raise-box{display:flex;align-items:center;gap:10px}
+  .holdem-page #betting .quick{margin:0}
+  .holdem-page #betting .chip{min-height:38px;height:38px;border-radius:19px}
+}
+@media(min-width:761px) and (max-width:1199px){
+  .holdem-page #betting{gap:8px 12px}
+  .holdem-page #betting>.danger{flex-direction:column;align-items:stretch;gap:8px;padding-right:12px}
+  .holdem-page #betting>.safe{flex:1 1 0;min-width:0;gap:8px}
+  .holdem-page #betting .safe>.raise-box{display:flex;flex:1 0 100%;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px}
+  .holdem-page #betting .quick{margin:0}
+  .holdem-page #betting .chip{min-height:34px;height:34px;padding:0 9px}
+  .holdem-page .stepper input{width:76px}
+}
+
+/* 홀덤 태블릿: 공용 카드 다섯 번째 칸이 판 밖으로 잘렸다. */
+@media(min-width:761px) and (max-width:1000px){
+  .holdem-page .board{gap:6px}
+  .holdem-page .board .hcard{width:64px;height:90px;font-size:22px}
+}

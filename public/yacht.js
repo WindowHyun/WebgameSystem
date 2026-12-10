@@ -157,6 +157,7 @@
     var you = state.you;
     var playing = state.phase === 'playing';
     var lobby = !playing;
+    document.body.dataset.myturn = playing && you.myTurn ? '1' : '';
     $('phase').textContent = PHASE[state.phase] || state.phase;
     $('round').textContent = playing && state.round ? state.round + ' / ' + state.rounds : '-';
 

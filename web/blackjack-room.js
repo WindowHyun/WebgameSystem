@@ -668,6 +668,14 @@ function createBlackjackRoom(options) {
     changed(); return null;
   }
 
+  /** 지금 차례의 남은 제한시간(ms). 화면이 초를 세는 데 쓴다. 가려져 멈춰 있으면 멈춘 그대로다. */
+  function turnRemainingMs() {
+    const endsAt = actionClock.endsAt();
+    if (endsAt === null) return null;
+    const paused = pause.pausedAt();
+    return Math.max(0, endsAt - (paused !== null ? paused : Date.now()));
+  }
+
   function stateFor(playerId) {
     const me = players.find((p) => p.id === playerId);
     const playingTurn = currentPlayingPlayer();
@@ -677,6 +685,7 @@ function createBlackjackRoom(options) {
       turnPlayerId: phase === 'playing' ? playingTurn && playingTurn.id : phase === 'betting' ? bettingTurn && bettingTurn.id : null,
       // 차례인 사람이 화면을 가려 제한시간이 멈춰 있는가(web/cover-pause.js)
       paused: pause.pausedAt() !== null,
+      turnRemainingMs: phase === 'playing' || phase === 'betting' ? turnRemainingMs() : null,
       you: me ? { id: me.id, chips: me.chips, ready: me.ready, inRound: contenders.includes(me.id) } : null,
       canStart: !!me && (phase === 'lobby' || phase === 'result') && players.filter((p) => p.connected && p.ready && p.chips > 0).length >= MIN_PLAYERS,
       // 시작 버튼이 왜 꺼져 있는지 화면이 그대로 말해 줄 수 있게 서버가 사유를 내려 준다.

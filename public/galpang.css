@@ -19,8 +19,6 @@
 .hints-empty{margin:0 10px;color:#c9b7cb;font-size:12px;line-height:1.5}
 
 #board{min-height:330px;display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px 16px;border:1px solid #350d36;border-radius:8px;background:#4a154b;box-shadow:inset 0 0 0 6px #ffffff1a;color:#f4e8f5;text-align:center}
-.rules{max-width:620px;margin:0;font-size:13px;line-height:1.65}
-.rules strong{color:#ecb22e}
 
 .grid{display:grid;width:100%;max-width:640px;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .cand{position:relative;min-height:72px;padding:22px 6px 8px;border:2px solid #ffffff33;border-radius:8px;background:#fff;color:#1d1c1d;font-size:15px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
@@ -65,9 +63,7 @@
 .log:empty{display:none}
 .command-form{display:flex;gap:8px}
 .command-form input{flex:1}
-.button-link{display:inline-grid;place-items:center;min-height:38px;padding:0 15px;border:1px solid #d8d8da;border-radius:4px;background:#fff;color:#1d1c1d;font-weight:700;text-decoration:none}
 .controls .text-button{margin-left:auto}
-#lobby .button-link{margin-left:auto}
 
 /* 연결이 끊긴 동안은 후보도 누를 수 없다(poker.css가 조작부는 막는다). */
 body[data-offline] #grid,body[data-offline] .console form{pointer-events:none;opacity:.55}
@@ -87,7 +83,6 @@ body[data-offline] #grid,body[data-offline] .console form{pointer-events:none;op
   .cand{min-height:64px;padding:20px 4px 6px;font-size:13px}
   .console{padding:6px 12px}
   .controls{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .controls .text-button,#lobby .button-link{margin-left:0}
-  .button-link{min-height:44px}
+  .controls .text-button{margin-left:0}
 }
 @media(prefers-reduced-motion:reduce){.hint-card{scroll-behavior:auto}}

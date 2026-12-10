@@ -103,6 +103,8 @@
     var you = state.players.find(function (player) { return player.id === state.you.id; });
     var lobby = state.phase === 'lobby' || state.phase === 'result';
     var myTurn = state.turnPlayerId === state.you.id;
+    document.body.dataset.myturn = myTurn ? '1' : '';
+    window.TurnClock.sync(state);
     $('pot').textContent = money(state.pot);
     $('base-label').textContent = '기본 ' + money(state.baseBet);
     $('base-bet').value = state.baseBet;

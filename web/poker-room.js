@@ -652,6 +652,14 @@ function createPokerRoom(options) {
     changed(); return null;
   }
 
+  /** 지금 차례의 남은 제한시간(ms). 화면이 초를 세는 데 쓴다. 가려져 멈춰 있으면 멈춘 그대로다. */
+  function turnRemainingMs() {
+    const endsAt = actionClock.endsAt();
+    if (endsAt === null) return null;
+    const paused = pause.pausedAt();
+    return Math.max(0, endsAt - (paused !== null ? paused : Date.now()));
+  }
+
   function stateFor(pid) {
     const me = players.find((p) => p.id === pid);
     // 폴드해도 이번 라운드 참가자였다면 계속 테이블을 볼 수 있어야 한다. 배팅을
@@ -662,6 +670,7 @@ function createPokerRoom(options) {
       type: 'pokerState', phase, baseBet, pot, currentBet, minRaise, allInCap, hostId, turnPlayerId: phase === 'betting' && current() ? current().id : null,
       // 차례인 사람이 화면을 가려 제한시간이 멈춰 있는가(web/cover-pause.js)
       paused: pause.pausedAt() !== null,
+      turnRemainingMs: phase === 'betting' ? turnRemainingMs() : null,
       result, history: history.slice(-12), you: me ? { id: me.id, chips: me.chips, ready: me.ready, inRound: dealtIn.includes(me.id) } : null,
       baseBetProposal: baseBetProposal ? {
         id: baseBetProposal.id, proposerName: baseBetProposal.proposerName, amount: baseBetProposal.amount,

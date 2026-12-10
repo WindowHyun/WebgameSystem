@@ -80,6 +80,8 @@
     var you = state.players.find(function (player) { return player.id === state.you.id; });
     var lobby = state.phase === 'lobby' || state.phase === 'result';
     var myTurn = state.turnPlayerId === state.you.id;
+    document.body.dataset.myturn = myTurn ? '1' : '';
+    window.TurnClock.sync(state);
     $('pot').textContent = money(state.pot); $('base-label').textContent = '기본 ' + money(state.baseBet); $('base-bet').value = state.baseBet;
     $('phase').textContent = { lobby: '대기 중', playing: '카드 선택', betting: '배팅 중', result: '라운드 종료' }[state.phase] || state.phase;
     $('lobby').classList.toggle('hidden', !lobby); $('playing').classList.toggle('hidden', state.phase !== 'playing'); $('betting').classList.toggle('hidden', state.phase !== 'betting');

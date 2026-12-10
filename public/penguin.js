@@ -493,6 +493,7 @@ function render() {
   $('round').textContent = playing ? state.round + '번째' : '-';
   if (!(playing && you.myTurn && picked !== null && state.present[picked])) picked = null;
   $('lobby').classList.toggle('hidden', playing);
+  document.body.dataset.myturn = playing && you.myTurn ? '1' : '';
   $('turn-controls').classList.toggle('hidden', !(playing && you.inGame && !you.out));
   $('ready').textContent = you.ready ? '준비 취소' : '준비';
   $('start').disabled = !state.canStart;
