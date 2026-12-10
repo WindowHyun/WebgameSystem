@@ -418,21 +418,23 @@ function checkAround(t) {
 
   // ── 카드 확인 시간: 나눈 직후에는 카드만 보이고, 몇 초 뒤에야 첫 차례가 시작된다 ──
   {
-    const t = table(['A', 'B', 'C'], { peekMs: 120, actionTimeoutMs: 60 });
+    // 타이머는 운영체제에 따라(Windows는 약 15ms 단위) 늦게 울리므로 시각 사이에 여유를 둔다.
+    const t = table(['A', 'B', 'C'], { peekMs: 400, actionTimeoutMs: 200 });
     t.room.begin(t.id.A);
     const s = t.view();
-    check('카드를 나눈 직후에는 확인 시간이다(첫 차례도 제한시간도 아직 시작하지 않았다)', s.peeking === true && s.turnPlayerId === null && s.turnRemainingMs === null && s.peekTotalMs === 120 && s.peekRemainingMs > 0 && s.peekRemainingMs <= 120, JSON.stringify([s.peeking, s.turnPlayerId, s.turnRemainingMs, s.peekRemainingMs]));
+    check('카드를 나눈 직후에는 확인 시간이다(첫 차례도 제한시간도 아직 시작하지 않았다)', s.peeking === true && s.turnPlayerId === null && s.turnRemainingMs === null && s.peekTotalMs === 400 && s.peekRemainingMs > 0 && s.peekRemainingMs <= 400, JSON.stringify([s.peeking, s.turnPlayerId, s.turnRemainingMs, s.peekRemainingMs]));
     check('확인 시간에도 내 카드는 바로 보이고 남의 카드는 뒷면이다', t.me('A').cards.every((c) => c.rank) && t.me('B', 'A').cards.every((c) => c.hidden));
     check('블라인드는 이미 냈다', s.pot === 150 && s.phase === 'betting');
     const early = [t.room.call(t.id.A), t.room.raise(t.id.A, 100), t.room.allin(t.id.A), t.room.fold(t.id.A)];
     check('확인 시간에는 누구도 배팅할 수 없고 이유를 알려 준다', early.every((reason) => reason === '카드를 확인하는 중입니다. 잠시 뒤 배팅이 시작됩니다.'), early.join(' | '));
-    await wait(90);
-    check('제한시간(60ms)보다 오래 지나도 확인 시간 동안에는 자동 폴드되지 않는다', t.view().phase === 'betting' && t.view().peeking === true && t.view().pot === 150);
-    await wait(80);
+    await wait(260);
+    check('제한시간(200ms)보다 오래 지나도 확인 시간 동안에는 자동 폴드되지 않는다', t.view().phase === 'betting' && t.view().peeking === true && t.view().pot === 150);
+    // 정해진 만큼 자고 보면 늦게 깨어난 사이에 첫 차례의 제한시간까지 지나 버린다. 확인 시간이 끝나는 것을 보자마자 검사한다.
+    for (const until = Date.now() + 2000; t.view().peeking && Date.now() < until;) await wait(5);
     const after = t.view();
     check('확인 시간이 끝나면 첫 차례가 시작되고 제한시간이 흐른다', after.peeking === false && after.peekRemainingMs === null && t.turn() === 'A' && after.turnRemainingMs > 0, JSON.stringify([after.peeking, after.turnPlayerId, after.turnRemainingMs]));
     check('끝난 뒤에는 배팅할 수 있다', t.room.call(t.id.A) === null);
-    await wait(180);
+    await wait(450);
     check('그 뒤로는 제한시간이 평소처럼 지나 자동으로 폴드·체크가 나온다', t.view().street !== 'preflop' || t.view().players.some((p) => p.isFolded), `${t.view().phase}/${t.view().street}`);
     t.room.dispose();
   }

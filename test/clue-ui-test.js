@@ -95,6 +95,8 @@ const stateOf = (page) => page.evaluate(() => {
     const spunOrder = await Promise.all(pages.map((p) => p.$$eval('#roulette-order li', (items) => items.map((li) => li.textContent.replace(/\s+/g, ' ').trim()).join('|'))));
     check('결과가 나오면 순서 목록이 모두의 화면에서 같다', spunOrder[0].length > 0 && spunOrder.every((v) => v === spunOrder[0]), spunOrder.join(' / '));
     const firstName = await a.textContent('#roulette-order li.first');
+    // 순서 목록은 돌기 전부터 DOM에 있다. 첫 차례 표시는 바퀴가 멈춘 뒤에야 붙으므로 그때까지 기다린다.
+    await a.waitForSelector('#players .player.turn b', { timeout: 8000 });
     const turnNow = await a.$eval('#players .player.turn b', (b) => b.textContent.replace(' (나)', '').replace(/^\d+/, '').trim());
     check('룰렛의 첫 순서가 실제 첫 차례다', firstName.includes(turnNow), `${firstName} / ${turnNow}`);
     check('참가자 칸에 1·2·3번째 순서가 적힌다', (await a.$$eval('#players .player .ord', (items) => items.map((i) => i.textContent).sort().join())) === '1,2,3');

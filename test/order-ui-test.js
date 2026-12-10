@@ -12,11 +12,15 @@
  * 실행: node test/order-ui-test.js (Playwright 필요)
  */
 
+const fs = require('fs');
+const path = require('path');
 const { chromium } = require('playwright');
 const WebSocket = require('ws');
 const { createGameServer } = require('../web/game-server');
 
 const PORT = 4733;
+// 운영자 화면에는 메인 화면에 있는 게임이 전부 나와야 한다. 게임을 추가해도 이 시험이 따라가도록 메인 화면에서 센다.
+const GAME_COUNT = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8').match(/class="game-card /g).length;
 let pass = 0;
 let fail = 0;
 function check(name, ok, detail) {
@@ -43,7 +47,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
     await page.goto(`http://127.0.0.1:${PORT}/order`);
     await page.waitForSelector('.game');
-    check('열쇠 없이 바로 접속자 수와 게임별 목록이 보인다', (await page.textContent('#sum-online')) === '1' && (await page.locator('.game').count()) === 9);
+    check('열쇠 없이 바로 접속자 수와 게임별 목록이 보인다', (await page.textContent('#sum-online')) === '1' && (await page.locator('.game').count()) === GAME_COUNT, `게임 ${await page.locator('.game').count()}/${GAME_COUNT}개`);
     check('닉네임은 태그가 해석되지 않고 글자 그대로 나온다', (await page.locator('.name').first().textContent()) === '<b>홍길동</b>' && (await page.locator('.name b').count()) === 0);
     check('칩을 쓰는 게임의 참가자에게만 입금칸이 있다', (await page.locator('.deposit').count()) === 1 && /1,000,000원/.test(await page.locator('.row').first().innerText()));
 

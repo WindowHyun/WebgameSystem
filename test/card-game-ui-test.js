@@ -1,6 +1,6 @@
 'use strict';
 const { chromium } = require('playwright');
-const { createGameServer } = require('/home/user/WebgameSystem/web/game-server');
+const { createGameServer } = require('../web/game-server');
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) { pass++; console.log(`  PASS  ${name}`); } else { fail++; console.log(`  FAIL  ${name} ${extra || ''}`); } };
