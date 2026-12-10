@@ -111,6 +111,17 @@ const CARD_GAME_MESSAGES = {
     spin: () => null,
     pull: () => null,
   },
+  // 뱅!: 카드 쓰기(대상, 강탈·캣 벌루는 가져올 곳)·대응(null이면 맞는다)·고르기·차례 끝내기·버리기·회복(2장).
+  // 쓸 수 있는 카드와 대상인지는 방이 본다.
+  bang: {
+    ...CARD_COMMON,
+    play: (m) => (str(m.card, LIMITS.id) && optStr(m.target, LIMITS.id) && optStr(m.pick, LIMITS.id) ? null : 'card/target/pick'),
+    respond: (m) => (m.card === null || str(m.card, LIMITS.id) ? null : 'card'),
+    choose: (m) => (str(m.choice, LIMITS.id) ? null : 'choice'),
+    endTurn: () => null,
+    discard: (m) => (str(m.card, LIMITS.id) ? null : 'card'),
+    heal: (m) => (Array.isArray(m.cards) && m.cards.length === 2 && m.cards.every((c) => str(c, LIMITS.id)) ? null : 'cards'),
+  },
   // 클루: 굴리기·비밀 통로·이동(방 이름 또는 x,y 칸)·추측·카드 보여 주기·고발·차례 끝내기. 카드 이름이 맞는지는 방이 본다.
   clue: {
     ...CARD_COMMON,
