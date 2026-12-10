@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>뱅!</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="poker.css?v=5">
+  <link rel="stylesheet" href="responsive-fixes.css?v=8">
+  <link rel="stylesheet" href="bang.css?v=3">
+</head>
+<body class="poker-page bang-page">
+  <div id="app">
+    <header class="topbar">
+      <a href="/" id="leave" class="back" aria-label="게임 선택으로 돌아가기">←</a>
+      <div><h1>뱅!</h1><p id="phase">대기 중</p></div>
+      <div class="pot"><small>바퀴</small><strong id="round">-</strong></div>
+    </header>
+
+    <section class="players-panel">
+      <div class="section-title"><b>참가자</b><small>3~7명 · 정체를 숨긴 서부의 총싸움</small></div>
+      <div id="players"></div>
+    </section>
+
+    <main>
+      <section id="table">
+        <div class="round-info"><span id="status-chip">3~7명</span><span id="message">참가자들이 준비하면 시작할 수 있습니다.</span></div>
+        <div id="board">
+          <div id="rules" class="rules">
+            <b>뱅! 규칙</b>
+            <p>내 차례마다 <strong>카드 2장</strong>을 뽑고 원하는 만큼 씁니다(뱅!은 한 번). 차례를 마칠 때 손패는 남은 생명력까지만 들 수 있습니다.</p>
+            <ul>
+              <li><b>보안관·부관</b> 무법자와 배신자를 모두 없애면 승리</li>
+              <li><b>무법자</b> 보안관을 없애면 승리</li>
+              <li><b>배신자</b> 혼자 끝까지 살아남으면 승리</li>
+            </ul>
+            <p><strong>4~7명</strong>은 원작 규칙입니다. 보안관만 정체를 밝히고 시작하며 생명력이 1 많고 감옥에 가지 않습니다.</p>
+            <p><strong>3명</strong>은 특별 규칙입니다.</p>
+            <ul>
+              <li>보안관·무법자·무법자·배신자 4장 중 3장을 나눠 갖고 모두 숨깁니다. 보안관 카드가 남으면 배신자가 보안관 역할을 합니다.</li>
+              <li><b>4바퀴째</b>에 역할을 공개합니다. 그전에 보안관이 죽으면 승자 없이 끝납니다.</li>
+              <li>무법자가 2명이면 보안관은 생명력 +1, 감옥에 가지 않습니다.</li>
+              <li>보안관·무법자·배신자라면 무법자와 배신자도 서로 싸워야 합니다. 보안관이 가장 먼저 죽으면 승자 없이 끝나고, 1대1에서만 보안관을 이길 수 있습니다.</li>
+            </ul>
+          </div>
+          <div id="game-view" class="hidden">
+            <div id="result" class="result hidden"></div>
+            <div id="seats" class="bang-seats"></div>
+            <div id="piles" class="piles"></div>
+            <div id="prompt" class="prompt hidden" aria-live="polite"></div>
+            <div id="me" class="me"></div>
+            <div id="hand" class="hand" role="group" aria-label="내 손패"></div>
+            <div id="card-note" class="card-note"></div>
+            <details class="rules-fold"><summary>규칙 보기</summary><div id="rules-copy" class="rules"></div></details>
+          </div>
+        </div>
+      </section>
+
+      <section id="lobby" class="controls">
+        <div class="main-actions"><button id="ready" class="secondary" data-help="게임 참가 준비 상태를 설정하거나 취소합니다.">준비</button><button id="start" data-help="준비를 마친 참가자들과 새 게임을 시작합니다.">게임 시작</button></div>
+      </section>
+
+      <section id="turn-controls" class="controls hidden">
+        <div class="main-actions">
+          <button id="use" data-help="고른 카드를 씁니다.">카드를 고르세요</button>
+          <button id="take" class="warning hidden" data-help="카드를 내지 않고 생명력 1을 잃습니다.">맞기</button>
+          <button id="heal" class="secondary hidden" data-help="시드 케첨: 카드 2장을 버리고 생명력 1을 회복합니다.">2장 버리고 회복</button>
+          <button id="end" class="secondary" data-help="차례를 마칩니다. 생명력보다 많은 카드는 버려야 합니다.">차례 끝내기</button>
+        </div>
+      </section>
+      <p id="action-help" class="action-help">버튼에 마우스를 올리거나 선택하면 기능 설명이 표시됩니다.</p>
+
+      <section id="history" aria-label="게임 기록"></section>
+    </main>
+  </div>
+
+  <div id="start-confirm" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="start-confirm-title"><div class="modal-card"><small>게임 시작</small><h2 id="start-confirm-title"></h2><p id="start-confirm-ready"></p><p id="start-confirm-waiting"></p><div><button id="start-cancel" class="secondary" data-help="시작하지 않고 돌아갑니다.">취소</button><button id="start-go" data-help="준비한 참가자들과 새 게임을 시작합니다.">시작하기</button></div></div></div>
+  <div id="error" role="alert"></div>
+  <script src="game-socket.js?v=3"></script><script src="join-next.js?v=1"></script>
+  <script src="bang-art.js?v=1"></script><script src="bang.js?v=2"></script>
+  <script src="mobile.js?v=4"></script>
+  <script src="cover.js?v=14"></script>
+</body>
+</html>

@@ -98,6 +98,18 @@ const SENT = {
     { type: 'spin' },
     { type: 'pull' },
   ],
+  bang: [
+    ...COMMON,
+    { type: 'play', card: 'c1' },
+    { type: 'play', card: 'c1', target: ID },
+    { type: 'play', card: 'c1', target: ID, pick: 'hand' },
+    { type: 'respond', card: 'c2' },
+    { type: 'respond', card: null },
+    { type: 'choose', choice: 'deck' },
+    { type: 'endTurn' },
+    { type: 'discard', card: 'c3' },
+    { type: 'heal', cards: ['c1', 'c2'] },
+  ],
   // 보드 추리 게임: 굴리기·비밀 통로·이동(방 또는 칸)·추측·카드 보여 주기·고발·차례 끝내기.
   clue: [
     ...COMMON,
@@ -166,6 +178,10 @@ const BAD = [
   ['야추다이스 칸 이름이 빈 문자열', 'yacht', { type: 'score', category: '' }],
   ['야추다이스 칸 이름이 너무 김', 'yacht', { type: 'score', category: 'x'.repeat(65) }],
   ['포커에 야추다이스 요청', 'poker', { type: 'roll' }],
+  ['뱅에 카드 없이 쓰기', 'bang', { type: 'play' }],
+  ['뱅 대상이 객체', 'bang', { type: 'play', card: 'c1', target: { $ne: null } }],
+  ['뱅 대응에 카드 항목 없음', 'bang', { type: 'respond' }],
+  ['뱅 회복 카드가 1장', 'bang', { type: 'heal', cards: ['c1'] }],
   ['클루에 배팅 요청', 'clue', { type: 'raise', amount: 100 }],
   ['클루 힌트 카드 사용에 종류 없음', 'clue', { type: 'useHint' }],
   ['클루 힌트 카드 종류가 객체', 'clue', { type: 'useHint', kind: { $ne: null } }],
@@ -222,7 +238,8 @@ for (const game of Object.keys(CARD_GAME_MESSAGES)) {
   const { createClueRoom } = require('../web/clue-room');
   const { createPenguinRoom } = require('../web/penguin-room');
   const { createRouletteRoom } = require('../web/roulette-room');
-  for (const [game, create] of [['poker', createPokerRoom], ['blackjack', createBlackjackRoom], ['holdem', createHoldemRoom], ['mind', createMindRoom], ['galpang', createGalpangRoom], ['yacht', createYachtRoom], ['clue', createClueRoom], ['penguin', createPenguinRoom], ['roulette', createRouletteRoom]]) {
+  const { createBangRoom } = require('../web/bang-room');
+  for (const [game, create] of [['poker', createPokerRoom], ['blackjack', createBlackjackRoom], ['holdem', createHoldemRoom], ['mind', createMindRoom], ['galpang', createGalpangRoom], ['yacht', createYachtRoom], ['clue', createClueRoom], ['penguin', createPenguinRoom], ['roulette', createRouletteRoom], ['bang', createBangRoom]]) {
     const room = create({ onChange() {}, onAction() {} });
     try {
       const joined = room.join({ nickname: '가'.repeat(30) });

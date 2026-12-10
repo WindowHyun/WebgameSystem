@@ -24,6 +24,7 @@ const { createYachtRoom } = require('./yacht-room');
 const { createClueRoom } = require('./clue-room');
 const { createPenguinRoom } = require('./penguin-room');
 const { createRouletteRoom } = require('./roulette-room');
+const { createBangRoom } = require('./bang-room');
 const { isAllowedOrigin } = require('./origin');
 const { validateClientMessage, validateCardGameMessage } = require('./protocol');
 const { grantProblem } = require('./room-helpers');
@@ -107,6 +108,17 @@ const CARD_GAME_ACTIONS = {
     start: (room, id) => room.begin(id),
     spin: (room, id) => room.spin(id),
     pull: (room, id) => room.pull(id),
+  },
+  // 칩이 없는 뱅!. 덱·손패·역할은 서버만 알고, 화면은 낼 카드와 대상·선택만 보낸다.
+  bang: {
+    ready: (room, id, m) => room.setReady(id, m.ready),
+    start: (room, id) => room.begin(id),
+    play: (room, id, m) => room.play(id, m.card, m.target, m.pick),
+    respond: (room, id, m) => room.respond(id, m.card),
+    choose: (room, id, m) => room.choose(id, m.choice),
+    endTurn: (room, id) => room.endTurn(id),
+    discard: (room, id, m) => room.discard(id, m.card),
+    heal: (room, id, m) => room.heal(id, m.cards),
   },
   // 칩이 없는 보드 추리 게임. 주사위·카드 나누기는 서버가 하고, 화면은 이동할 곳·추측·고발만 보낸다.
   clue: {
@@ -197,6 +209,7 @@ function createGameServer(options) {
     penguin: { label: '펭귄 얼음 깨기', logLabel: '펭귄', portalLabel: '펭귄 얼음 깨기', create: createPenguinRoom, actions: CARD_GAME_ACTIONS.penguin, clients: new Set(), room: null },
     roulette: { label: '러시안룰렛', logLabel: '룰렛', portalLabel: '러시안룰렛', create: createRouletteRoom, actions: CARD_GAME_ACTIONS.roulette, clients: new Set(), room: null },
     clue: { label: '클루', logLabel: '클루', portalLabel: '클루', create: createClueRoom, actions: CARD_GAME_ACTIONS.clue, clients: new Set(), room: null },
+    bang: { label: '뱅!', logLabel: '뱅', portalLabel: '뱅!', create: createBangRoom, actions: CARD_GAME_ACTIONS.bang, clients: new Set(), room: null },
   };
   const cardGames = () => Object.values(CARD_GAMES);
   const portalClients = new Set();
@@ -324,7 +337,7 @@ function createGameServer(options) {
       games.push({ key, label: game.portalLabel, phase: info.phase, chips: typeof game.room.grant === 'function', running: running(info.phase), players: game.room.rosterList() });
     }
     // 포털 목록과 같은 순서로 보여 준다(CARD_GAMES 정의 순서와 달랐다).
-    const ORDER = ['liar', 'poker', 'blackjack', 'holdem', 'mind', 'galpang', 'clue', 'yacht', 'penguin', 'roulette'];
+    const ORDER = ['liar', 'poker', 'blackjack', 'holdem', 'mind', 'galpang', 'clue', 'bang', 'yacht', 'penguin', 'roulette'];
     const rank = (key) => { const i = ORDER.indexOf(key); return i < 0 ? ORDER.length : i; };
     games.sort((a, b) => rank(a.key) - rank(b.key));
     return { games, portal: portalClients.size, serverTime: Date.now() };
