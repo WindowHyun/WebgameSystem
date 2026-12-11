@@ -345,7 +345,13 @@
     var target = seat.getAttribute('data-id');
     var card = handCard(picked);
     if (!card) return;
-    if (card.key === 'panic' || card.key === 'catbalou') {
+    if (card.key === 'panic') {
+      send('play', { card: picked, target: target, pick: 'hand' });
+      reset();
+      render();
+      return;
+    }
+    if (card.key === 'catbalou') {
       aimed = target;
       render();
       if ($('prompt').scrollIntoView) $('prompt').scrollIntoView({ block: 'nearest' });

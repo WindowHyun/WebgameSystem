@@ -315,7 +315,11 @@ console.log('\n=== 카드 ===');
   t.seats[1].equip.push(loot);
   check('야생마가 있으면 거리가 늘어 강탈할 수 없다', typeof t.room.play(t.ids[0], panic.id, t.ids[1], loot.id) === 'string');
   t.seats[0].equip.push(card('scope'));
-  check('조준경이면 다시 거리 1이라 장비를 가져온다', t.room.play(t.ids[0], panic.id, t.ids[1], loot.id) === null && t.seats[0].hand.some((c) => c.id === loot.id));
+  check('강탈!은 손패가 없으면 장비가 있어도 쓸 수 없다', typeof t.room.play(t.ids[0], panic.id, t.ids[1], loot.id) === 'string' && t.seats[1].equip.some((c) => c.id === loot.id));
+  const held = card('beer');
+  t.seats[1].hand.push(held);
+  check('강탈!로 장비를 지목해도 거절된다', typeof t.room.play(t.ids[0], panic.id, t.ids[1], loot.id) === 'string' && t.seats[1].equip.some((c) => c.id === loot.id));
+  check('조준경이면 거리 1이라 손패 한 장만 가져온다', t.room.play(t.ids[0], panic.id, t.ids[1], 'hand') === null && t.seats[0].hand.some((c) => c.id === held.id) && t.seats[1].equip.some((c) => c.id === loot.id));
   t.room.dispose();
 }
 {
@@ -511,7 +515,8 @@ function fuzz() {
           const c = any(usable);
           const target = c.use === 'target' ? any(c.targets) : undefined;
           let wanted;
-          if (c.key === 'panic' || c.key === 'catbalou') {
+          if (c.key === 'panic') wanted = 'hand';
+          else if (c.key === 'catbalou') {
             const seat = state.seats.find((s) => s.id === target);
             wanted = any([...(seat.handCount ? ['hand'] : []), ...seat.equip.map((e) => e.id)]);
           }

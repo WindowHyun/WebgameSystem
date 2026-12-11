@@ -203,7 +203,7 @@ function createBangRoom(options) {
       if (alive().length <= 2) return { use: null, why: '두 명만 남으면 맥주는 효과가 없습니다.' };
       return seat.hp < seat.maxHp ? { use: 'self' } : { use: null, why: '생명력이 가득합니다.' };
     }
-    if (key === 'panic') return aim(others.filter((s) => distance(seat, s) <= 1 && s.hand.length + s.equip.length > 0), '거리 1에 가져올 카드가 있는 사람이 없습니다.');
+    if (key === 'panic') return aim(others.filter((s) => distance(seat, s) <= 1 && s.hand.length > 0), '거리 1에 손패가 있는 사람이 없습니다.');
     if (key === 'catbalou') return aim(others.filter((s) => s.hand.length + s.equip.length > 0), '카드를 가진 사람이 없습니다.');
     if (key === 'duel') return aim(others, '상대가 없습니다.');
     if (key === 'jail') return aim(others.filter((s) => !jailImmune(s) && !equipped(s, 'jail')), '감옥에 보낼 수 있는 사람이 없습니다.');
@@ -584,7 +584,8 @@ function createBangRoom(options) {
       const cards = alive().map(() => drawCard()).filter(Boolean);
       nextShopper({ kind: 'store', cards, queue: [seat.id, ...othersFrom(seat).map((s) => s.id)] });
     } else if (key === 'panic' || key === 'catbalou') {
-      const fromHand = wanted === 'hand';
+      // 강탈!은 손패만 가져온다(장비와 돌아가는 다이너마이트는 못 가져온다). 캣 벌루는 장비도 버리게 할 수 있다.
+      const fromHand = key === 'panic' || wanted === 'hand';
       const taken = fromHand ? target.hand.splice(pick(target.hand.length), 1)[0] : takeEquip(target, wanted);
       const what = fromHand ? '손의 카드 1장' : cardLabel(taken);
       if (key === 'panic') {
@@ -621,8 +622,9 @@ function createBangRoom(options) {
       if (!how.targets.includes(targetId)) return '대상을 골라 주세요.';
       target = seatOf(targetId);
       if (card.key === 'panic' || card.key === 'catbalou') {
-        const valid = wanted === 'hand' ? target.hand.length > 0 : target.equip.some((c) => c.id === wanted);
-        if (!valid) return '손의 카드나 앞에 놓인 카드를 골라 주세요.';
+        if (card.key === 'panic' && wanted !== undefined && wanted !== null && wanted !== 'hand') return '강탈!은 손패만 가져올 수 있습니다. 장비는 가져올 수 없습니다.';
+        const valid = card.key === 'panic' || wanted === 'hand' ? target.hand.length > 0 : target.equip.some((c) => c.id === wanted);
+        if (!valid) return card.key === 'panic' ? '가져올 손패가 없습니다.' : '손의 카드나 앞에 놓인 카드를 골라 주세요.';
       }
     }
     doPlay(seat, card, target, wanted);
