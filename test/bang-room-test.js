@@ -481,8 +481,41 @@ console.log('\n=== 정보 숨기기·나가기·시간 ===');
   t.room.dispose();
 }
 {
+  // 시작 순서는 룰렛으로 정한다. 직전 판 첫 순서는 다음 판 첫 순서가 되지 못한다.
+  let ok = true;
+  const spread = new Set();
+  let detail = '';
+  for (let g = 0; g < 60 && ok; g += 1) {
+    const n = 3 + (g % 5);
+    const room = createBangRoom({ random: seeded(g * 131 + 7), turnTimeoutMs: 0, respondTimeoutMs: 0 });
+    const ids = [];
+    for (let i = 0; i < n; i += 1) { const j = room.join({ nickname: `P${i}` }); ids.push(j.playerId); room.setReady(j.playerId, true); }
+    room.begin(ids[0]);
+    const state = room.stateFor(ids[0]);
+    const firstId = state.roulette && state.roulette.firstId;
+    const d = room._debug();
+    if (!state.roulette || state.roulette.order.length !== n || state.roulette.order[0].id !== firstId || d.seats[d.turn].id !== firstId) { ok = false; detail = `${n}명 룰렛 결과가 시작 차례와 다름`; }
+    if (n > 3 && d.seats[d.turn].role !== 'sheriff') { ok = false; detail = `${n}명: 첫 순서가 보안관이 아님`; }
+    spread.add(d.turn);
+    // 보안관이 이기도록 나머지 적이 나가 한 판이 끝나면, 새로 들어온 사람과 다음 판을 시작한다(5명 판만 확인).
+    if (n === 5) {
+      for (const seat of d.seats.filter((x) => x.role === 'outlaw' || x.role === 'renegade')) room.leave(seat.id);
+      if (room._debug().phase !== 'result') { ok = false; detail = '보안관이 이기지 않음'; }
+      const stay = ids.filter((id) => d.seats.find((x) => x.id === id && (x.role === 'sheriff' || x.role === 'deputy')));
+      for (let i = 0; i < 3; i += 1) stay.push(room.join({ nickname: `N${i}` }).playerId);
+      for (const id of stay) room.setReady(id, true);
+      room.begin(stay[0]);
+      const next = room.stateFor(stay[0]).roulette;
+      if (!next) { ok = false; detail = '다음 판이 시작되지 않음'; }
+      else if (next.firstId === firstId) { ok = false; detail = '직전 첫 순서가 또 첫 순서'; }
+    }
+    room.dispose();
+  }
+  check('시작 순서는 룰렛으로 정하고 직전 첫 순서는 연속으로 첫 순서가 되지 않는다', ok && spread.size > 1, detail);
+}
+{
   // 시간 초과만으로 몇 바퀴가 돌아도 멈추지 않는다.
-  const room = createBangRoom({ random: seeded(3), turnTimeoutMs: 5, respondTimeoutMs: 5 });
+  const room = createBangRoom({ random: seeded(3), turnTimeoutMs: 5, respondTimeoutMs: 5, rouletteMs: 0 });
   const ids = [];
   for (let i = 0; i < 5; i += 1) { const j = room.join({ nickname: `P${i}` }); ids.push(j.playerId); room.setReady(j.playerId, true); }
   room.begin(ids[0]);

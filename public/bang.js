@@ -15,6 +15,11 @@
   var aimed = null;       // 강탈·캣 벌루의 대상(어느 카드를 가져올지 고르는 중)
   var healing = null;     // 시드 케첨: 버리려고 고른 카드 id 목록. 고르는 중이 아니면 null
   var skew = 0;
+  var rouletteSeen = null;   // 마지막으로 보여 준 룰렛 번호(접속·새로고침 때 이미 끝난 룰렛은 다시 돌리지 않는다)
+  var rouletteTimers = [];
+  var spinning = false;      // 룰렛이 아직 도는 중(멈추기 전에는 첫 차례를 드러내지 않는다)
+  var WHEEL_COLORS = ['#c0392b', '#e0a526', '#2e8b57', '#1f6fb2', '#7b3f9e', '#d9693b', '#3f8f9e'];
+  var WHEEL_DARK = { '#e0a526': true };
 
   function $(id) { return document.getElementById(id); }
   function escapeHtml(value) { var el = document.createElement('div'); el.textContent = value; return el.innerHTML.replace(/"/g, '&quot;'); }
@@ -221,7 +226,10 @@
     $('turn-controls').classList.toggle('hidden', !(playing && you.inGame && (you.alive || you.choice)));
     $('ready').textContent = you.ready ? '준비 취소' : '준비';
     $('start').disabled = !state.canStart;
-    $('message').textContent = message();
+    var note = message();
+    if (state.phase !== 'playing' && state.previousFirst) note += ' 순서는 룰렛으로 정하고, 지난 판 첫 순서였던 ' + state.previousFirst.nickname + '님은 이번 판 첫 순서가 되지 않습니다.';
+    $('message').textContent = note;
+    checkRoulette();
     renderTimer();
 
     setHtml('players', state.players.map(function (p) {
@@ -306,6 +314,78 @@
     var under = pointer ? tipTarget(document.elementFromPoint(pointer.x, pointer.y)) : null;
     if (under) showTip(under); else hideTip();
   }
+
+  // ───────────────────────────── 순서 룰렛 ─────────────────────────────
+
+  function reducedMotion() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  function closeRoulette() {
+    rouletteTimers.forEach(clearTimeout);
+    rouletteTimers = [];
+    $('roulette').classList.add('hidden');
+    if (spinning) { spinning = false; if (state) render(); }
+  }
+  function sector(i, count, radius) {
+    var a = 360 / count;
+    var p = function (deg) { var r = deg * Math.PI / 180; return (radius * Math.sin(r)).toFixed(2) + ',' + (-radius * Math.cos(r)).toFixed(2); };
+    return 'M0,0 L' + p(i * a) + ' A' + radius + ',' + radius + ' 0 ' + (a > 180 ? 1 : 0) + ' 1 ' + p((i + 1) * a) + ' Z';
+  }
+  /** 서버가 정한 순서(r.order, 첫 사람이 맨 앞)를 바퀴를 돌려 보여 준다. 결과는 서버가 이미 정했고 화면은 거기에 맞춰 멈출 뿐이다. */
+  function showRoulette(r, leftMs) {
+    var count = r.order.length;
+    var a = 360 / count;
+    var parts = r.order.map(function (item, i) {
+      var mid = i * a + a / 2;
+      var flip = mid > 90 && mid < 270;
+      var color = WHEEL_COLORS[i % WHEEL_COLORS.length];
+      var name = Array.from(item.nickname).slice(0, 6).join('');
+      return '<path d="' + sector(i, count, 100) + '" fill="' + color + '" stroke="#fff" stroke-width="2"/>'
+        + '<text transform="rotate(' + (flip ? mid + 180 : mid) + ')" x="0" y="' + (flip ? 62 : -62) + '" text-anchor="middle" dominant-baseline="middle" font-size="' + (count <= 4 ? 13 : 11) + '" font-weight="700" fill="' + (WHEEL_DARK[color] ? '#1d1c1d' : '#fff') + '">' + escapeHtml(name) + '</text>';
+    }).join('');
+    $('wheel').innerHTML = '<g class="spinner" id="wheel-spin">' + parts + '<circle r="9" fill="#1d1c1d" stroke="#fff" stroke-width="2"/></g>';
+    $('roulette-title').textContent = '룰렛으로 순서를 정하는 중…';
+    // 목록 자리를 처음부터 잡아 두고(멈출 때 카드가 커지며 바퀴가 밀리지 않게) 멈춘 뒤에 보이게 한다.
+    var order = $('roulette-order');
+    order.classList.remove('shown');
+    order.innerHTML = r.order.map(function (item, i) {
+      return '<li' + (i === 0 ? ' class="first"' : '') + '><i>' + (i + 1) + '</i>' + escapeHtml(item.nickname) + '</li>';
+    }).join('');
+    $('roulette').classList.remove('hidden');
+    $('roulette-ok').focus();
+
+    var first = r.order[0];
+    var jitter = (((r.seq * 37) % 9) - 4) / 10 * a * 0.8; // 칸 한가운데가 아니라 조금 비껴서 서게(모두의 화면이 같게 번호로 정한다)
+    var finalDeg = 360 * 4 - a / 2 + jitter;
+    var spin = $('wheel-spin');
+    // 멈춘 뒤 순서를 읽을 시간(약 2.6초)을 남기고 돈다.
+    var spinMs = Math.max(600, Math.min(3600, leftMs - 2600));
+    function reveal() {
+      $('roulette-title').textContent = first.nickname + '님이 첫 순서입니다!';
+      order.classList.add('shown');
+      if (spinning) { spinning = false; render(); }
+    }
+    spinning = !reducedMotion();
+    if (!spinning) {
+      spin.style.transform = 'rotate(' + finalDeg + 'deg)';
+      reveal();
+    } else {
+      spin.style.transform = 'rotate(0deg)';
+      spin.style.transition = 'none';
+      void spin.getBoundingClientRect(); // 시작 각도를 먼저 반영한 뒤 돌린다
+      spin.style.transition = 'transform ' + spinMs + 'ms cubic-bezier(.12,.62,.12,1)';
+      spin.style.transform = 'rotate(' + finalDeg + 'deg)';
+      rouletteTimers.push(setTimeout(reveal, spinMs + 150));
+    }
+    rouletteTimers.push(setTimeout(closeRoulette, Math.max(leftMs, spinMs + 2800)));
+  }
+  function checkRoulette() {
+    var r = state.roulette;
+    if (!r || r.seq === rouletteSeen) return;
+    rouletteSeen = r.seq;
+    var left = r.startedAt + r.durationMs - (Date.now() + skew);
+    if (left < 1500 || !r.durationMs) return; // 이미 끝나 가는 룰렛(새로고침·늦은 접속)은 보이지 않는다
+    showRoulette(r, left);
+  }
+  $('roulette-ok').onclick = closeRoulette;
 
   function reset() { picked = null; aimed = null; healing = null; }
 

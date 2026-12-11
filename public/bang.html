@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="stylesheet" href="poker.css?v=5">
   <link rel="stylesheet" href="responsive-fixes.css?v=8">
-  <link rel="stylesheet" href="bang.css?v=4">
+  <link rel="stylesheet" href="bang.css?v=5">
 </head>
 <body class="poker-page bang-page">
   <div id="app">
@@ -75,9 +75,10 @@
   </div>
 
   <div id="start-confirm" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="start-confirm-title"><div class="modal-card"><small>게임 시작</small><h2 id="start-confirm-title"></h2><p id="start-confirm-ready"></p><p id="start-confirm-waiting"></p><div><button id="start-cancel" class="secondary" data-help="시작하지 않고 돌아갑니다.">취소</button><button id="start-go" data-help="준비한 참가자들과 새 게임을 시작합니다.">시작하기</button></div></div></div>
+  <div id="roulette" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="roulette-title"><div class="modal-card roulette-card"><small>순서 정하기</small><h2 id="roulette-title">룰렛으로 순서를 정하는 중…</h2><div class="wheel-wrap"><div class="wheel-pointer" aria-hidden="true"></div><svg id="wheel" class="wheel" viewBox="-104 -104 208 208" role="img" aria-label="순서를 정하는 룰렛"></svg></div><ol id="roulette-order" class="roulette-order"></ol><div><button id="roulette-ok">바로 시작</button></div></div></div>
   <div id="error" role="alert"></div>
   <script src="game-socket.js?v=3"></script><script src="join-next.js?v=1"></script>
-  <script src="bang-art.js?v=1"></script><script src="bang.js?v=5"></script>
+  <script src="bang-art.js?v=1"></script><script src="bang.js?v=6"></script>
   <script src="mobile.js?v=4"></script>
   <script src="cover.js?v=14"></script>
 </body>

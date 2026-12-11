@@ -45,6 +45,7 @@ function createBangRoom(options) {
   const turnTimeoutMs = Number.isFinite(opts.turnTimeoutMs) ? opts.turnTimeoutMs : 90000;
   const respondTimeoutMs = Number.isFinite(opts.respondTimeoutMs) ? opts.respondTimeoutMs : 30000;
   const disconnectGraceMs = Number.isFinite(opts.disconnectGraceMs) ? opts.disconnectGraceMs : 45000;
+  const rouletteMs = Number.isFinite(opts.rouletteMs) ? opts.rouletteMs : 5000; // 화면이 순서 룰렛을 돌려 보여 주는 시간. 그동안 첫 차례의 제한시간은 흐르지 않는다.
   const safeTimeout = createSafeTimeout('뱅');
 
   const players = []; // { id, token, nickname, connected, ready }
@@ -55,6 +56,10 @@ function createBangRoom(options) {
   let discard = [];    // 맨 뒤가 맨 위
   let turn = 0;
   let startIndex = 0;
+  let roulette = null;     // 이번 판 순서를 정한 룰렛 { seq, startedAt, durationMs, firstId, order[] }
+  let rouletteSeq = 0;
+  let rouletteEndsAt = 0;
+  let lastFirstId = null;  // 직전 판의 첫 순서. 이번 판 첫 순서가 되지 못한다.
   let round = 1;
   let stage = 'play';  // play | discard (남의 응답을 기다릴 때는 pending이 있다)
   let bangUsed = false;
@@ -219,7 +224,8 @@ function createBangRoom(options) {
     const id = waitingId();
     if (!id) return;
     const ms = pending && pending.kind !== 'draw' ? respondTimeoutMs : turnTimeoutMs;
-    if (ms > 0) clock.start(() => timeout(id), ms);
+    // 룰렛이 도는 동안은 첫 차례의 시간이 흐르지 않는다.
+    if (ms > 0) clock.start(() => timeout(id), ms + Math.max(0, rouletteEndsAt - Date.now()));
   }
 
   function timeout(id) {
@@ -732,6 +738,7 @@ function createBangRoom(options) {
     pause.reset();
     players.length = 0; history.length = 0; seats = []; deck = []; discard = [];
     phase = 'lobby'; pending = null; result = null; lawmanId = null; revealed = false;
+    roulette = null; lastFirstId = null; rouletteEndsAt = 0;
   }
 
   function join({ nickname, token }) {
@@ -822,6 +829,14 @@ function createBangRoom(options) {
       const hp = CHARACTERS[characters[i]].hp;
       return { id: p.id, nickname: p.nickname, role: roles[i], character: characters[i], hp, maxHp: hp, hand: [], equip: [], alive: true, left: false, shown: false };
     });
+    // 첫 순서는 룰렛(무작위)으로 정한다. 직전 판의 첫 순서였던 사람은 이번 판 첫 순서가 되지 못한다(그 사람이 이번 판에 안 뛰면 상관없다).
+    const eligible = seats.map((s, i) => i).filter((i) => seats[i].id !== lastFirstId);
+    const first = (eligible.length ? eligible : seats.map((s, i) => i))[pick(eligible.length || count)];
+    // 4명 이상은 보안관이 먼저 시작하므로, 룰렛으로 뽑힌 사람이 보안관이 되도록 역할을 맞바꾼다.
+    if (count > 3) {
+      const at = seats.findIndex((s) => s.role === 'sheriff');
+      [seats[first].role, seats[at].role] = [seats[at].role, seats[first].role];
+    }
     const lawman = seats.find((s) => s.role === 'sheriff') || seats.find((s) => s.role === 'renegade');
     lawmanId = lawman.id;
     revealed = count > 3;
@@ -831,14 +846,21 @@ function createBangRoom(options) {
       lawman.maxHp += 1;
     }
     for (const s of seats) drawTo(s, s.hp);
-    startIndex = revealed ? seats.indexOf(lawman) : pick(count);
+    startIndex = first;
     turn = startIndex;
+    lastFirstId = seats[first].id;
+    rouletteSeq += 1;
+    rouletteEndsAt = rouletteMs > 0 ? Date.now() + rouletteMs : 0;
+    roulette = rouletteMs > 0
+      ? { seq: rouletteSeq, startedAt: Date.now(), durationMs: rouletteMs, firstId: seats[first].id, order: seats.map((s, i) => seats[(first + i) % count]).map((s) => ({ id: s.id, nickname: s.nickname })) }
+      : null;
     round = 1;
     result = null;
     phase = 'playing';
     for (const p of players) p.ready = false;
     history.length = 0;
-    note(`${count}명이 게임을 시작합니다. ${seats[turn].nickname}님부터입니다.`);
+    note(`${count}명이 게임을 시작합니다. 룰렛으로 순서를 정했습니다: ${seats.map((s, i) => seats[(first + i) % count]).map((s, i) => `${i + 1}번 ${s.nickname}`).join(', ')}`);
+    note(`${seats[turn].nickname}님부터입니다.`);
     if (count === 3) note(`역할은 ${REVEAL_ROUND}바퀴째가 시작될 때 공개합니다. 그전에 보안관이 죽으면 승자 없이 끝납니다.`);
     act(starter.nickname, `게임 시작 (${count}명: ${seats.map((s) => s.nickname).join(', ')})`);
     beginTurn();
@@ -880,6 +902,9 @@ function createBangRoom(options) {
       type: 'bangState',
       phase,
       serverTime: Date.now(),
+      roulette: phase === 'playing' ? roulette : null, // 이번 판 순서를 정한 룰렛(화면이 돌려 보여 준다)
+      // 다음 판 첫 순서에서 빠질 사람. 그 사람이 준비하지 않았으면(다음 판에 안 뛰면) 제한이 없으니 알리지 않는다.
+      previousFirst: lastFirstId && find(lastFirstId) && find(lastFirstId).ready ? { id: lastFirstId, nickname: find(lastFirstId).nickname } : null,
       round,
       revealRound: phase === 'playing' && !revealed ? REVEAL_ROUND : null,
       turnId: current ? current.id : null,
