@@ -339,6 +339,21 @@ console.log('\n=== 카드 ===');
   t.room.dispose();
 }
 {
+  // 두 명만 남아도 맥주를 쓸 수 있고, 죽을 피해도 맥주로 버틴다.
+  const t = table(4, ['sheriff', 'outlaw', 'renegade', 'outlaw']);
+  t.seats[2].alive = false;
+  t.seats[3].alive = false;
+  t.seats[0].hp = 2;
+  const beer = card('beer', 'H');
+  t.seats[0].hand.push(beer);
+  check('두 명만 남아도 맥주를 쓸 수 있다', t.room.play(t.ids[0], beer.id) === null && t.seats[0].hp === 3);
+  t.seats[1].hp = 1;
+  const spare = card('beer', 'H');
+  t.seats[1].hand.push(spare);
+  check('두 명만 남아도 죽을 피해는 맥주로 버틴다', shoot(t, 0, 1) === null && t.seats[1].alive && t.seats[1].hand.length === 0);
+  t.room.dispose();
+}
+{
   const t = table(4, ['sheriff', 'outlaw', 'renegade', 'outlaw']);
   t.seats[1].hp = 1;
   shoot(t, 0, 1);

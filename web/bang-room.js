@@ -221,7 +221,6 @@ function createBangRoom(options) {
     }
     if (key === 'missed') return { use: null, why: '빗나감!은 총에 맞을 때 씁니다.' };
     if (key === 'beer') {
-      if (alive().length <= 2) return { use: null, why: '두 명만 남으면 맥주는 효과가 없습니다.' };
       return seat.hp < seat.maxHp ? { use: 'self' } : { use: null, why: '생명력이 가득합니다.' };
     }
     if (key === 'panic') return aim(others.filter((s) => distance(seat, s) <= 1 && s.hand.length > 0), '거리 1에 손패가 있는 사람이 없습니다.');
@@ -405,7 +404,7 @@ function createBangRoom(options) {
 
   /** 죽을 피해를 받았을 때 맥주(와 시드 케첨의 능력)로 버틸 수 있으면 자동으로 버틴다. */
   function rescue(seat) {
-    const beers = alive().length > 2 ? seat.hand.filter((c) => c.key === 'beer') : [];
+    const beers = seat.hand.filter((c) => c.key === 'beer');
     const pairs = seat.character === 'sid' ? Math.floor((seat.hand.length - beers.length) / 2) : 0;
     const need = 1 - seat.hp;
     if (beers.length + pairs < need) return;
