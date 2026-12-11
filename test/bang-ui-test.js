@@ -45,6 +45,8 @@ const step = (page) => page.evaluate(() => {
   const press = (el, what) => { el.click(); return what; };
   const $ = (id) => document.getElementById(id);
   if (document.body.dataset.phase !== 'playing') return null;
+  const flip = document.querySelector('#prompt [data-flip]');
+  if (visible(flip)) return press(flip, 'flip');
   const choice = document.querySelector('#prompt [data-choice]');
   if (visible(choice)) return press(choice, 'choose');
   const use = $('use');

@@ -117,6 +117,7 @@ const CARD_GAME_MESSAGES = {
     ...CARD_COMMON,
     play: (m) => (str(m.card, LIMITS.id) && optStr(m.target, LIMITS.id) && optStr(m.pick, LIMITS.id) ? null : 'card/target/pick'),
     respond: (m) => (m.card === null || str(m.card, LIMITS.id) ? null : 'card'),
+    flip: () => null,
     choose: (m) => (str(m.choice, LIMITS.id) ? null : 'choice'),
     endTurn: () => null,
     discard: (m) => (str(m.card, LIMITS.id) ? null : 'card'),

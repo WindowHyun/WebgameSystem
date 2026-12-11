@@ -90,6 +90,17 @@ button.bang-card:hover:not(:disabled),button.bang-card:active:not(:disabled){bac
 
 #turn-controls .main-actions{width:100%}
 #turn-controls button{flex:1}
+.flip-show{position:fixed;top:72px;left:50%;z-index:15;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 16px;border:1px solid #3b2414;border-radius:12px;background:#2b1c10ee;color:#fff1d6;box-shadow:0 10px 28px #0008;transform:translateX(-50%);animation:bang-pop .25s ease;pointer-events:none}
+.flip-show.hidden{display:none}
+.flip-show b{font-size:14px}
+.flip-cards{display:flex;gap:8px}
+.flip-show .bang-card{margin:0}
+.flip-result{padding:2px 14px;border-radius:12px;font-size:14px;font-weight:700}
+.flip-result.ok{background:#cde7b0;color:#2f4a12}
+.flip-result.bad{background:#f4a6a6;color:#6a0f0f}
+.bang-card.flip-deck{animation:flip-glow 1.2s ease-in-out infinite}
+@keyframes flip-glow{0%,100%{box-shadow:inset 0 0 0 2px #f9e8bd,inset 0 0 0 3px var(--edge),0 0 0 2px #ffd16600,0 4px 10px #0006}50%{box-shadow:inset 0 0 0 2px #f9e8bd,inset 0 0 0 3px var(--edge),0 0 0 4px #ffd166,0 4px 10px #0006}}
+@media(prefers-reduced-motion:reduce){.bang-card.flip-deck{animation:none}}
 .roulette-card{width:min(420px,100%);text-align:center}
 .roulette-card h2{min-height:1.4em;text-wrap:balance}
 .wheel-wrap{position:relative;width:min(300px,76vw);aspect-ratio:1;margin:12px auto 4px}

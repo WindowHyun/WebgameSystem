@@ -60,6 +60,8 @@ function createBangRoom(options) {
   let rouletteSeq = 0;
   let rouletteEndsAt = 0;
   let lastFirstId = null;  // 직전 판의 첫 순서. 이번 판 첫 순서가 되지 못한다.
+  let lastFlip = null;     // 가장 최근에 펼친 판정 { seq, id, nickname, what, cards[], chosen, ok }. 모두에게 보여 준다.
+  let flipSeq = 0;
   let round = 1;
   let stage = 'play';  // play | discard (남의 응답을 기다릴 때는 pending이 있다)
   let bangUsed = false;
@@ -159,8 +161,21 @@ function createBangRoom(options) {
     if (!flipped.length) return false;
     const chosen = flipped.find(good) || flipped[0];
     const ok = good(chosen);
+    flipSeq += 1;
+    lastFlip = { seq: flipSeq, id: seat.id, nickname: seat.nickname, what, cards: flipped.map(cardView), chosen: flipped.indexOf(chosen), ok };
     note(`${seat.nickname}님의 ${what} 판정: ${flipped.map(cardLabel).join(', ')} → ${ok ? '성공' : '실패'}`);
     return ok;
+  }
+
+  /** 판정할 사람이 덱을 눌러 직접 카드를 펼치게 기다린다. 펼친 결과로 then(성공 여부)이 이어진다. */
+  function askFlip(seat, what, good, then, extra) {
+    pending = { kind: 'flip', playerId: seat.id, what, good, then, ...extra };
+  }
+
+  function doFlip(seat) {
+    const p = pending;
+    pending = null;
+    p.then(check(seat, p.what, p.good));
   }
 
   // ───────────────────────────── 거리 ─────────────────────────────
@@ -233,7 +248,8 @@ function createBangRoom(options) {
     const seat = seatOf(id);
     note(`${seat.nickname}님의 시간이 지나 대신 진행합니다.`);
     act(seat.nickname, '시간 초과 - 자동 진행');
-    if (pending && pending.kind === 'respond') doRespond(seat, null);
+    if (pending && pending.kind === 'flip') doFlip(seat);
+    else if (pending && pending.kind === 'respond') doRespond(seat, null);
     else if (pending && pending.kind === 'store') doStorePick(seat, pending.cards[0].id);
     else if (pending && pending.kind === 'draw') doDrawChoice(seat, pending.who === 'kit' ? pending.cards[0].id : 'deck');
     else {
@@ -295,9 +311,15 @@ function createBangRoom(options) {
     stage = 'play';
     bangUsed = false;
     pending = null;
+    stepDynamite(seat);
+  }
+
+  /** 차례 시작 1단계: 다이너마이트 판정(차례인 사람이 직접 뽑는다). */
+  function stepDynamite(seat) {
     const dynamite = equipped(seat, 'dynamite');
-    if (dynamite) {
-      if (check(seat, '다이너마이트', (c) => !isExplosion(c))) {
+    if (!dynamite) { stepJail(seat); return; }
+    askFlip(seat, '다이너마이트', (c) => !isExplosion(c), (ok) => {
+      if (ok) {
         const ring = alive();
         const at = ring.indexOf(seat);
         const next = ring.slice(at + 1).concat(ring.slice(0, at)).find((s) => !equipped(s, 'dynamite'));
@@ -312,17 +334,23 @@ function createBangRoom(options) {
         if (phase !== 'playing') return;
         if (!seat.alive) { nextTurn(); return; }
       }
-    }
+      stepJail(seat);
+    });
+  }
+
+  /** 차례 시작 2단계: 감옥 탈출 판정, 그다음 카드 뽑기. */
+  function stepJail(seat) {
     const jail = equipped(seat, 'jail');
-    if (jail) {
-      discard.push(takeEquip(seat, jail.id));
-      if (!check(seat, '감옥 탈출', isHeart)) {
+    if (!jail) { drawPhase(seat); return; }
+    discard.push(takeEquip(seat, jail.id));
+    askFlip(seat, '감옥 탈출', isHeart, (ok) => {
+      if (!ok) {
         note(`${seat.nickname}님은 감옥에 갇혀 차례를 건너뜁니다.`);
         nextTurn();
         return;
       }
-    }
-    drawPhase(seat);
+      drawPhase(seat);
+    });
   }
 
   function drawPhase(seat) {
@@ -487,16 +515,25 @@ function createBangRoom(options) {
     while (attack.queue.length) {
       const target = seatOf(attack.queue.shift());
       if (!target || !target.alive) continue;
-      let need = attack.type === 'bang' && source.character === 'slab' ? 2 : 1;
-      if (attack.type !== 'indians') {
-        if (equipped(target, 'barrel') && check(target, '술통', isHeart)) need -= 1;
-        if (need > 0 && target.character === 'jourdonnais' && check(target, '주르도네', isHeart)) need -= 1;
-      }
-      if (need <= 0) { note(`${target.nickname}님이 총알을 피했습니다.`); continue; }
-      pending = { kind: 'respond', playerId: target.id, type: attack.type, sourceId: attack.sourceId, need, queue: attack.queue };
+      const need = attack.type === 'bang' && source.character === 'slab' ? 2 : 1;
+      defend(attack, target, need, attack.type === 'indians' ? 2 : 0);
       return;
     }
     resume();
+  }
+
+  /** 총을 맞는 사람의 방어: 술통·주르도네 판정(그 사람이 직접 뽑는다) → 남은 장수만큼 대응을 묻는다. */
+  function defend(attack, target, need, stage) {
+    if (stage < 1 && equipped(target, 'barrel')) {
+      askFlip(target, '술통', isHeart, (ok) => defend(attack, target, ok ? need - 1 : need, 1), { attack });
+      return;
+    }
+    if (stage < 2 && need > 0 && target.character === 'jourdonnais') {
+      askFlip(target, '주르도네', isHeart, (ok) => defend(attack, target, ok ? need - 1 : need, 2), { attack });
+      return;
+    }
+    if (need <= 0) { note(`${target.nickname}님이 총알을 피했습니다.`); nextTarget(attack); return; }
+    pending = { kind: 'respond', playerId: target.id, type: attack.type, sourceId: attack.sourceId, need, queue: attack.queue };
   }
 
   /** cardId가 null이면 맞는다. */
@@ -649,8 +686,16 @@ function createBangRoom(options) {
     return null;
   }
 
+  /** 판정할 차례인 사람이 덱을 눌러 카드를 직접 펼친다(술통·감옥·다이너마이트·주르도네). */
+  function flip(id) {
+    if (phase !== 'playing' || !pending || pending.kind !== 'flip' || pending.playerId !== id) return '지금은 펼칠 카드가 없습니다.';
+    doFlip(seatOf(id));
+    done();
+    return null;
+  }
+
   function choose(id, choice) {
-    if (phase !== 'playing' || !pending || pending.kind === 'respond' || pending.playerId !== id) return '지금은 고를 것이 없습니다.';
+    if (phase !== 'playing' || !pending || pending.kind === 'respond' || pending.kind === 'flip' || pending.playerId !== id) return '지금은 고를 것이 없습니다.';
     const problem = pending.kind === 'store' ? doStorePick(seatOf(id), choice) : doDrawChoice(seatOf(id), choice);
     if (problem) return problem;
     done();
@@ -715,7 +760,8 @@ function createBangRoom(options) {
       nextTurn();
     } else if (waited) {
       pending = null;
-      if (waited.kind === 'store') nextShopper(waited);
+      if (waited.kind === 'flip') { if (waited.attack) nextTarget(waited.attack); else nextTurn(); }
+      else if (waited.kind === 'store') nextShopper(waited);
       else if (waited.type === 'duel') resume();
       else nextTarget(waited);
     } else if (pending && pending.type === 'duel' && pending.sourceId === seat.id) {
@@ -738,7 +784,7 @@ function createBangRoom(options) {
     pause.reset();
     players.length = 0; history.length = 0; seats = []; deck = []; discard = [];
     phase = 'lobby'; pending = null; result = null; lawmanId = null; revealed = false;
-    roulette = null; lastFirstId = null; rouletteEndsAt = 0;
+    roulette = null; lastFirstId = null; rouletteEndsAt = 0; lastFlip = null;
   }
 
   function join({ nickname, token }) {
@@ -883,6 +929,7 @@ function createBangRoom(options) {
       };
     }
     if (pending.kind === 'store') return { kind: 'store', cards: pending.cards.map(cardView) };
+    if (pending.kind === 'flip') return { kind: 'flip', what: pending.what, count: seat.character === 'lucky' ? 2 : 1 };
     return {
       kind: 'draw', who: pending.who,
       cards: pending.cards.map(cardView),
@@ -902,6 +949,7 @@ function createBangRoom(options) {
       type: 'bangState',
       phase,
       serverTime: Date.now(),
+      flip: phase === 'playing' ? lastFlip : null, // 방금 펼친 판정 카드(모두에게 보여 준다)
       roulette: phase === 'playing' ? roulette : null, // 이번 판 순서를 정한 룰렛(화면이 돌려 보여 준다)
       // 다음 판 첫 순서에서 빠질 사람. 그 사람이 준비하지 않았으면(다음 판에 안 뛰면) 제한이 없으니 알리지 않는다.
       previousFirst: lastFirstId && find(lastFirstId) && find(lastFirstId).ready ? { id: lastFirstId, nickname: find(lastFirstId).nickname } : null,
@@ -909,7 +957,7 @@ function createBangRoom(options) {
       revealRound: phase === 'playing' && !revealed ? REVEAL_ROUND : null,
       turnId: current ? current.id : null,
       waitingId: waiting,
-      waiting: pending ? { kind: pending.kind, type: pending.type || null, sourceId: pending.sourceId || null, storeCards: pending.kind === 'store' ? pending.cards.map(cardView) : null } : null,
+      waiting: pending ? { kind: pending.kind, what: pending.what || null, type: pending.type || null, sourceId: pending.sourceId || null, storeCards: pending.kind === 'store' ? pending.cards.map(cardView) : null } : null,
       turnEndsAt: phase === 'playing' ? clock.endsAt() : null,
       paused: pause.pausedAt() !== null,
       pausedAt: pause.pausedAt(),
@@ -978,7 +1026,7 @@ function createBangRoom(options) {
   }
 
   return {
-    join, disconnect, leave, setCovered, setReady, begin, play, respond, choose, endTurn, discard: discardCard, heal, rosterList, stateFor, dispose,
+    join, disconnect, leave, setCovered, setReady, begin, play, respond, flip, choose, endTurn, discard: discardCard, heal, rosterList, stateFor, dispose,
     // 테스트용. 서버는 쓰지 않는다.
     _debug: () => ({ players, seats, phase, turn, round, pending, deck, discard, revealed, lawmanId, stage, result }),
     status: () => ({ phase, playerCount: players.filter((p) => p.connected).length }),

@@ -69,6 +69,8 @@ function shoot(t, i, j) {
 
 /** 덱 맨 위에 카드를 올린다(마지막 인자가 맨 위). */
 const stack = (t, ...cards) => t.room._debug().deck.push(...cards.slice().reverse());
+/** 판정을 기다리는 사람이 덱을 눌러 카드를 펼친다. */
+const flip_ = (t) => { const d = t.room._debug(); return t.room.flip(d.pending.playerId); };
 /** 차례를 끝낸다(손패를 비워 버리기 단계를 건너뛴다). */
 function pass_(t) {
   const d = t.room._debug();
@@ -267,7 +269,12 @@ console.log('\n=== 카드 ===');
   const bang = card('bang');
   t.seats[0].hand.push(bang);
   t.room.play(t.ids[0], bang.id, t.ids[1]);
-  check('술통에서 ♥이 나오면 자동으로 피한다', !t.room._debug().pending && t.seats[1].hp === 4);
+  const wait = t.room._debug().pending;
+  check('술통은 맞는 사람이 직접 덱을 눌러 판정한다', wait && wait.kind === 'flip' && wait.playerId === t.ids[1] && t.room.stateFor(t.ids[1]).you.choice.kind === 'flip');
+  check('다른 사람은 대신 펼칠 수 없다', typeof t.room.flip(t.ids[0]) === 'string' && t.room._debug().pending.kind === 'flip');
+  check('펼치기 전에는 대응할 수 없다', typeof t.room.respond(t.ids[1], null) === 'string');
+  check('펼친 카드는 모두에게 보인다', flip_(t) === null && t.room.stateFor(t.ids[2]).flip.cards[0].suit === '♥' && t.room.stateFor(t.ids[2]).flip.ok === true);
+  check('술통에서 ♥이 나오면 피한다', !t.room._debug().pending && t.seats[1].hp === 4);
   t.room.dispose();
 }
 {
@@ -368,6 +375,10 @@ console.log('\n=== 카드 ===');
   t.seats[1].equip.push(card('jail', 'H', '4'));
   stack(t, card('bang', 'S', '5'), card('bang', 'H', '9'));
   pass_(t);
+  check('다이너마이트 판정은 차례인 사람이 직접 뽑는다', t.room._debug().pending.kind === 'flip' && t.room._debug().pending.playerId === t.ids[1] && t.seats[1].hp === 4);
+  flip_(t);
+  check('다이너마이트 다음에 감옥 판정이 이어진다', t.room._debug().pending.kind === 'flip' && t.room._debug().pending.what === '감옥 탈출' && t.seats[1].hp === 1);
+  flip_(t);
   check('다이너마이트가 터지면 생명력 3을 잃고, ♥이면 감옥에서 나온다', t.seats[1].hp === 1 && t.room._debug().turn === 1 && t.seats[1].equip.length === 0);
   t.room.dispose();
 }
@@ -376,6 +387,7 @@ console.log('\n=== 카드 ===');
   t.seats[1].equip.push(card('jail', 'H', '4'));
   stack(t, card('bang', 'C', '5'));
   pass_(t);
+  flip_(t);
   check('감옥에서 ♥이 안 나오면 차례를 건너뛴다', t.room._debug().turn === 2);
   const jail = card('jail');
   t.seats[2].hand.push(jail);
@@ -481,6 +493,32 @@ console.log('\n=== 정보 숨기기·나가기·시간 ===');
   t.room.dispose();
 }
 {
+  // 판정을 기다리는 사람이 나가도 게임이 이어진다.
+  const t = table(4, ['sheriff', 'outlaw', 'renegade', 'outlaw']);
+  t.seats[1].equip.push(card('barrel'));
+  const bang = card('bang');
+  t.seats[0].hand.push(bang);
+  t.room.play(t.ids[0], bang.id, t.ids[1]);
+  t.room.leave(t.ids[1]);
+  check('술통 판정 중에 나가도 게임이 이어진다', phaseOf(t) === 'playing' && !t.room._debug().pending && !t.seats[1].alive);
+  t.room.dispose();
+}
+{
+  // 럭키 듀크는 2장을 펼쳐 좋은 것을 고른다.
+  const t = table(4, ['sheriff', 'outlaw', 'renegade', 'outlaw']);
+  t.seats[1].character = 'lucky';
+  t.seats[1].equip.push(card('barrel'));
+  stack(t, card('bang', 'C', '4'), card('bang', 'H', '9'));
+  const bang = card('bang');
+  t.seats[0].hand.push(bang);
+  t.room.play(t.ids[0], bang.id, t.ids[1]);
+  check('럭키 듀크는 판정에서 2장을 펼친다고 알려 준다', t.room.stateFor(t.ids[1]).you.choice.count === 2);
+  flip_(t);
+  const shown = t.room.stateFor(t.ids[0]).flip;
+  check('럭키 듀크는 2장 중 ♥을 골라 성공한다', shown.cards.length === 2 && shown.ok === true && shown.cards[shown.chosen].suit === '♥');
+  t.room.dispose();
+}
+{
   // 시작 순서는 룰렛으로 정한다. 직전 판 첫 순서는 다음 판 첫 순서가 되지 못한다.
   let ok = true;
   const spread = new Set();
@@ -547,7 +585,9 @@ function fuzz() {
       const state = room.stateFor(waiting);
       const you = state.you;
       let error = null;
-      if (you.choice && you.choice.kind === 'respond') {
+      if (you.choice && you.choice.kind === 'flip') {
+        error = room.flip(waiting);
+      } else if (you.choice && you.choice.kind === 'respond') {
         error = room.respond(waiting, you.choice.cards.length && rand() < 0.7 ? any(you.choice.cards) : null);
       } else if (you.choice && you.choice.kind === 'store') {
         error = room.choose(waiting, any(you.choice.cards).id);

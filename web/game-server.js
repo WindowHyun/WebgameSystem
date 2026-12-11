@@ -115,6 +115,7 @@ const CARD_GAME_ACTIONS = {
     start: (room, id) => room.begin(id),
     play: (room, id, m) => room.play(id, m.card, m.target, m.pick),
     respond: (room, id, m) => room.respond(id, m.card),
+    flip: (room, id) => room.flip(id),
     choose: (room, id, m) => room.choose(id, m.choice),
     endTurn: (room, id) => room.endTurn(id),
     discard: (room, id, m) => room.discard(id, m.card),

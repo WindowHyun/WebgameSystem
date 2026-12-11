@@ -15,6 +15,8 @@
   var aimed = null;       // 강탈·캣 벌루의 대상(어느 카드를 가져올지 고르는 중)
   var healing = null;     // 시드 케첨: 버리려고 고른 카드 id 목록. 고르는 중이 아니면 null
   var skew = 0;
+  var flipSeen = null;       // 마지막으로 보여 준 판정 번호(접속·새로고침 때 이미 지난 판정은 다시 띄우지 않는다)
+  var flipTimer = null;
   var rouletteSeen = null;   // 마지막으로 보여 준 룰렛 번호(접속·새로고침 때 이미 끝난 룰렛은 다시 돌리지 않는다)
   var rouletteTimers = [];
   var spinning = false;      // 룰렛이 아직 도는 중(멈추기 전에는 첫 차례를 드러내지 않는다)
@@ -121,6 +123,11 @@
       return '<p><strong>' + escapeHtml(source) + '</strong>님이 ' + what + '. ' + choice.wants + ' 카드' + (choice.need > 1 ? ' ' + choice.need + '장' : '') + '을 내거나 맞으세요.'
         + (choice.cards.length ? '' : ' <em>낼 카드가 없습니다.</em>') + '</p>';
     }
+    if (choice && choice.kind === 'flip') {
+      return '<p><strong>' + escapeHtml(choice.what) + '</strong> 판정: 덱을 눌러 카드를 ' + (choice.count > 1 ? '직접 2장 ' : '직접 ') + '뽑으세요.'
+        + (choice.count > 1 ? ' (럭키 듀크: 좋은 쪽이 쓰입니다)' : '') + '</p><div class="choices">'
+        + '<button type="button" class="bang-card choice flip-deck" data-flip="1"' + tip('덱', '누르면 덱 맨 위에서 판정 카드를 펼칩니다.') + '>' + art.face('deck', '덱', '판정') + '</button></div>';
+    }
     if (choice && choice.kind === 'store') {
       return '<p>잡화점: 가져갈 카드를 고르세요.</p><div class="choices">' + choice.cards.map(cardChoice).join('') + '</div>';
     }
@@ -152,6 +159,7 @@
     }
     var tail = state.paused ? ' 화면이 가려져 있어 제한시간이 멈췄습니다.' : '';
     if (!you.inGame) return '진행 중인 게임을 구경하고 있습니다.' + tail;
+    if (you.choice && you.choice.kind === 'flip') return '내가 ' + you.choice.what + ' 판정을 할 차례입니다. 덱을 눌러 카드를 뽑으세요.' + tail;
     if (you.choice) return '내가 고를 차례입니다.' + tail;
     if (!you.alive) return '탈락했습니다. 끝날 때까지 구경합니다.' + tail;
     if (you.myTurn) {
@@ -161,6 +169,7 @@
       if (card && card.use === 'target') return '빛나는 사람 중에서 대상을 고르세요.' + tail;
       return '내 차례입니다. 카드를 쓰거나 차례를 끝내세요.' + tail;
     }
+    if (state.waiting && state.waiting.kind === 'flip') return nameOf(state.waitingId) + '님이 ' + state.waiting.what + ' 판정 카드를 뽑는 중입니다.' + tail;
     if (state.waitingId !== state.turnId) return nameOf(state.waitingId) + '님의 대응을 기다리는 중입니다.' + tail;
     return nameOf(state.turnId) + '님의 차례입니다.' + tail;
   }
@@ -181,6 +190,7 @@
     var label = '카드를 고르세요';
     var enabled = false;
     if (responding) { label = card ? card.name + ' 내기' : choice.wants + ' 카드를 고르세요'; enabled = !!card; }
+    else if (choice && choice.kind === 'flip') label = '위의 덱을 눌러 판정하세요';
     else if (choice) label = '위에서 골라 주세요';
     else if (!you.myTurn) label = '내 차례를 기다리는 중';
     else if (healing) { label = '버리고 회복 (' + healing.length + '/2)'; enabled = healing.length === 2; }
@@ -230,6 +240,7 @@
     if (state.phase !== 'playing' && state.previousFirst) note += ' 순서는 룰렛으로 정하고, 지난 판 첫 순서였던 ' + state.previousFirst.nickname + '님은 이번 판 첫 순서가 되지 않습니다.';
     $('message').textContent = note;
     checkRoulette();
+    checkFlip();
     renderTimer();
 
     setHtml('players', state.players.map(function (p) {
@@ -387,6 +398,24 @@
   }
   $('roulette-ok').onclick = closeRoulette;
 
+  // ───────────────────────────── 판정 카드 공개 ─────────────────────────────
+
+  /** 방금 펼친 판정 카드를 모두에게 잠깐 보여 준다. */
+  function checkFlip() {
+    var f = state.flip;
+    if (flipSeen === null) { flipSeen = f ? f.seq : 0; return; } // 처음 받은 상태의 지난 판정은 띄우지 않는다
+    if (!f || f.seq === flipSeen) return;
+    flipSeen = f.seq;
+    var cards = f.cards.map(function (c, i) {
+      return '<span class="bang-card static' + blue(c.key) + (f.cards.length > 1 && i !== f.chosen ? ' dim' : '') + '"' + cardTip(c) + '>' + cardFace(c) + '</span>';
+    }).join('');
+    $('flip-show').innerHTML = '<b>' + escapeHtml(f.nickname) + '님의 ' + escapeHtml(f.what) + ' 판정</b><div class="flip-cards">' + cards + '</div>'
+      + '<span class="flip-result ' + (f.ok ? 'ok' : 'bad') + '">' + (f.ok ? '성공' : '실패') + '</span>';
+    $('flip-show').classList.remove('hidden');
+    clearTimeout(flipTimer);
+    flipTimer = setTimeout(function () { $('flip-show').classList.add('hidden'); }, 3200);
+  }
+
   function reset() { picked = null; aimed = null; healing = null; }
 
   $('ready').onclick = function () { send('ready', { ready: !state.you.ready }); };
@@ -442,6 +471,8 @@
   });
 
   $('prompt').addEventListener('click', function (event) {
+    var flipButton = event.target.closest ? event.target.closest('[data-flip]') : null;
+    if (flipButton && state && state.you.choice && state.you.choice.kind === 'flip') { send('flip'); return; }
     var button = event.target.closest ? event.target.closest('[data-choice]') : null;
     if (!button || !state) return;
     var choice = button.getAttribute('data-choice');
