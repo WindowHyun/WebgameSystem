@@ -32,6 +32,7 @@ const REVEAL_ROUND = 4;   // 3명: 이 바퀴가 시작될 때 역할 공개
 const SUIT_MARK = { S: '♠', H: '♥', D: '♦', C: '♣' };
 
 const cardLabel = (card) => `${CARDS[card.key].name}(${SUIT_MARK[card.suit]}${card.rank})`;
+const discardable = (card) => card.key !== 'dynamite';
 const isHeart = (card) => card.suit === 'H';
 const isExplosion = (card) => card.suit === 'S' && Number(card.rank) >= 2 && Number(card.rank) <= 9;
 
@@ -204,7 +205,7 @@ function createBangRoom(options) {
       return seat.hp < seat.maxHp ? { use: 'self' } : { use: null, why: '생명력이 가득합니다.' };
     }
     if (key === 'panic') return aim(others.filter((s) => distance(seat, s) <= 1 && s.hand.length > 0), '거리 1에 손패가 있는 사람이 없습니다.');
-    if (key === 'catbalou') return aim(others.filter((s) => s.hand.length + s.equip.length > 0), '카드를 가진 사람이 없습니다.');
+    if (key === 'catbalou') return aim(others.filter((s) => s.equip.some(discardable)), '버리게 할 장비를 가진 사람이 없습니다.');
     if (key === 'duel') return aim(others, '상대가 없습니다.');
     if (key === 'jail') return aim(others.filter((s) => !jailImmune(s) && !equipped(s, 'jail')), '감옥에 보낼 수 있는 사람이 없습니다.');
     if (CARDS[key].equip && equipped(seat, key)) return { use: null, why: '같은 카드가 이미 앞에 있습니다.' };
@@ -584,14 +585,13 @@ function createBangRoom(options) {
       const cards = alive().map(() => drawCard()).filter(Boolean);
       nextShopper({ kind: 'store', cards, queue: [seat.id, ...othersFrom(seat).map((s) => s.id)] });
     } else if (key === 'panic' || key === 'catbalou') {
-      // 강탈!은 손패만 가져온다(장비와 돌아가는 다이너마이트는 못 가져온다). 캣 벌루는 장비도 버리게 할 수 있다.
-      const fromHand = key === 'panic' || wanted === 'hand';
-      const taken = fromHand ? target.hand.splice(pick(target.hand.length), 1)[0] : takeEquip(target, wanted);
-      const what = fromHand ? '손의 카드 1장' : cardLabel(taken);
+      // 강탈!은 손패만, 캣 벌루는 앞에 놓인 장비만 건드린다. 돌아가는 다이너마이트는 둘 다 못 건드린다.
       if (key === 'panic') {
+        const taken = target.hand.splice(pick(target.hand.length), 1)[0];
         seat.hand.push(taken);
-        note(`${seat.nickname}님이 ${target.nickname}님의 ${what}을 가져왔습니다.`);
+        note(`${seat.nickname}님이 ${target.nickname}님의 손의 카드 1장을 가져왔습니다.`);
       } else {
+        const taken = takeEquip(target, wanted);
         discard.push(taken);
         note(`${target.nickname}님이 ${cardLabel(taken)}를 버렸습니다.`);
       }
@@ -623,8 +623,11 @@ function createBangRoom(options) {
       target = seatOf(targetId);
       if (card.key === 'panic' || card.key === 'catbalou') {
         if (card.key === 'panic' && wanted !== undefined && wanted !== null && wanted !== 'hand') return '강탈!은 손패만 가져올 수 있습니다. 장비는 가져올 수 없습니다.';
-        const valid = card.key === 'panic' || wanted === 'hand' ? target.hand.length > 0 : target.equip.some((c) => c.id === wanted);
-        if (!valid) return card.key === 'panic' ? '가져올 손패가 없습니다.' : '손의 카드나 앞에 놓인 카드를 골라 주세요.';
+        if (card.key === 'panic') {
+          if (!target.hand.length) return '가져올 손패가 없습니다.';
+        } else if (!target.equip.some((c) => c.id === wanted && discardable(c))) {
+          return '캣 벌루는 앞에 놓인 장비(다이너마이트 제외)만 버리게 할 수 있습니다.';
+        }
       }
     }
     doPlay(seat, card, target, wanted);

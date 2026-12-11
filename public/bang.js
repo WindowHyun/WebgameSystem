@@ -128,9 +128,8 @@
     }
     if (aimed && picked) {
       var seat = seatById(aimed);
-      var options = (seat.handCount ? choiceButton('hand', art.face('hand', '손패', '무작위'), undefined, tip('손패', '손에 든 카드 중 무작위 1장입니다. 무엇인지는 고르기 전에 알 수 없습니다.')) : '')
-        + seat.equip.map(cardChoice).join('');
-      return '<p><strong>' + escapeHtml(seat.nickname) + '</strong>님의 어떤 카드를 고를까요?</p><div class="choices">' + options + '</div>';
+      var options = seat.equip.filter(function (c) { return c.key !== 'dynamite'; }).map(cardChoice).join('');
+      return '<p><strong>' + escapeHtml(seat.nickname) + '</strong>님의 어떤 장비를 버리게 할까요?</p><div class="choices">' + options + '</div>';
     }
     if (state.waiting && state.waiting.storeCards) {
       return '<p>' + escapeHtml(nameOf(state.waitingId)) + '님이 잡화점에서 고르는 중</p><div class="choices">' + state.waiting.storeCards.map(function (c) { return '<span class="bang-card static' + blue(c.key) + '"' + cardTip(c) + '>' + cardFace(c) + '</span>'; }).join('') + '</div>';

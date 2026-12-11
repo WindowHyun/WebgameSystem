@@ -349,6 +349,21 @@ console.log('\n=== 카드 ===');
 }
 {
   const t = table(4, ['sheriff', 'outlaw', 'renegade', 'outlaw']);
+  const cat = card('catbalou');
+  const gun = card('volcanic');
+  const bomb = card('dynamite', 'H', '2');
+  t.seats[0].hand.push(cat);
+  t.seats[1].hand.push(card('beer'));
+  check('캣 벌루는 장비가 없으면 손패가 있어도 쓸 수 없다', t.room.play(t.ids[0], cat.id, t.ids[1], 'hand') !== null && t.seats[1].hand.length === 1);
+  t.seats[1].equip.push(bomb);
+  check('다이너마이트만 있으면 캣 벌루 대상이 안 된다', typeof t.room.play(t.ids[0], cat.id, t.ids[1], bomb.id) === 'string' && t.seats[1].equip.includes(bomb));
+  t.seats[1].equip.push(gun);
+  check('캣 벌루로 손패를 지목하면 거절된다', typeof t.room.play(t.ids[0], cat.id, t.ids[1], 'hand') === 'string' && t.seats[1].hand.length === 1);
+  check('캣 벌루로 장비는 버리게 한다', t.room.play(t.ids[0], cat.id, t.ids[1], gun.id) === null && !t.seats[1].equip.includes(gun) && t.seats[1].equip.includes(bomb));
+  t.room.dispose();
+}
+{
+  const t = table(4, ['sheriff', 'outlaw', 'renegade', 'outlaw']);
   t.seats[1].equip.push(card('dynamite', 'H', '2'));
   t.seats[1].equip.push(card('jail', 'H', '4'));
   stack(t, card('bang', 'S', '5'), card('bang', 'H', '9'));
@@ -518,7 +533,7 @@ function fuzz() {
           if (c.key === 'panic') wanted = 'hand';
           else if (c.key === 'catbalou') {
             const seat = state.seats.find((s) => s.id === target);
-            wanted = any([...(seat.handCount ? ['hand'] : []), ...seat.equip.map((e) => e.id)]);
+            wanted = any(seat.equip.filter((e) => e.key !== 'dynamite').map((e) => e.id));
           }
           error = room.play(waiting, c.id, target, wanted);
         } else error = room.endTurn(waiting);
