@@ -45,6 +45,10 @@
   function nameOf(id) { var s = seatById(id); return s ? s.nickname : ''; }
   function handCard(id) { return state.you.hand.filter(function (c) { return c.id === id; })[0] || null; }
 
+  /** 마우스를 올리면 보이는 설명(data-tip). 제목은 첫 줄, 나머지는 설명. */
+  function tip(title, text) { return ' data-tip="' + escapeHtml(title + '\n' + text) + '"'; }
+  function cardTip(c) { return tip(c.icon + ' ' + c.name + (c.suit ? '  ' + c.rank + c.suit : ''), c.text); }
+
   var art = window.BangArt;
   function cardFace(c) {
     return art.face(c.key, escapeHtml(c.name), c.rank + c.suit, c.suit === '♥' || c.suit === '♦');
@@ -64,13 +68,13 @@
       : '<span class="role">정체 숨김</span>';
     var equip = s.equip.map(function (c) {
       var range = art.range(c.key);
-      return '<span class="chip" title="' + escapeHtml(c.text) + '">' + c.icon + ' ' + escapeHtml(c.name) + (range ? ' <b>🎯' + range + '</b>' : '') + '</span>';
+      return '<span class="chip"' + cardTip(c) + '>' + c.icon + ' ' + escapeHtml(c.name) + (range ? ' <b>🎯' + range + '</b>' : '') + '</span>';
     }).join('');
     var meta = s.alive ? '손패 ' + s.handCount + '장' + (s.distance !== null ? ' · 거리 ' + s.distance : '') : (s.left ? '나감' : '탈락');
     return '<' + (targetable ? 'button type="button"' : 'div') + ' class="' + cls + '" data-id="' + s.id + '">'
       + '<span class="who">' + escapeHtml(s.nickname) + (s.id === you.id ? ' (나)' : '') + '</span>'
       + role
-      + '<span class="character" title="' + escapeHtml(s.character.text) + '">' + escapeHtml(s.character.name) + '</span>'
+      + '<span class="character"' + tip('🤠 ' + s.character.name, s.character.text) + '>' + escapeHtml(s.character.name) + '</span>'
       + '<span class="hp" aria-label="생명력 ' + s.hp + ' / ' + s.maxHp + '">' + hearts + '</span>'
       + '<span class="meta">' + meta + '</span>'
       + (equip ? '<span class="equip">' + equip + '</span>' : '')
@@ -93,14 +97,14 @@
       var idle = !you.myTurn && !you.choice;
       var dim = !idle && (!can || (!healing && you.myTurn && you.stage === 'play' && !c.use));
       var on = healing ? healing.indexOf(c.id) >= 0 : picked === c.id;
-      return '<button type="button" class="bang-card' + blue(c.key) + (dim ? ' dim' : '') + (idle ? ' idle' : '') + (on ? ' picked' : '') + '" data-id="' + c.id + '" aria-pressed="' + (on ? 'true' : 'false') + '"' + (state.phase === 'playing' ? '' : ' disabled') + '>' + cardFace(c) + '</button>';
+      return '<button type="button" class="bang-card' + blue(c.key) + (dim ? ' dim' : '') + (idle ? ' idle' : '') + (on ? ' picked' : '') + '"' + cardTip(c) + ' data-id="' + c.id + '" aria-pressed=""' + (on ? 'true' : 'false') + '"' + (state.phase === 'playing' ? '' : ' disabled') + '>' + cardFace(c) + '</button>';
     }).join('');
   }
 
-  function choiceButton(choice, label, key) {
-    return '<button type="button" class="bang-card choice' + blue(key) + '" data-choice="' + choice + '">' + label + '</button>';
+  function choiceButton(choice, label, key, tipAttr) {
+    return '<button type="button" class="bang-card choice' + blue(key) + '"' + (tipAttr || '') + ' data-choice="' + choice + '">' + label + '</button>';
   }
-  function cardChoice(c) { return choiceButton(c.id, cardFace(c), c.key); }
+  function cardChoice(c) { return choiceButton(c.id, cardFace(c), c.key, cardTip(c)); }
 
   /** 손패 위의 안내 칸: 대응·고르기·강탈 대상 카드. */
   function promptHtml() {
@@ -118,18 +122,18 @@
     if (choice && choice.kind === 'draw') {
       if (choice.who === 'kit') return '<p>키트 칼슨: <strong>도로 놓을</strong> 카드 1장을 고르세요. 나머지 2장을 가집니다.</p><div class="choices">' + choice.cards.map(cardChoice).join('') + '</div>';
       var from = choice.who === 'pedro'
-        ? choiceButton('discard', cardFace(choice.discardTop), choice.discardTop.key)
-        : choice.from.map(function (f) { return choiceButton(f.id, art.face('hand', escapeHtml(f.nickname), '손에서')); }).join('');
-      return '<p>첫 번째 카드를 어디서 뽑을까요?</p><div class="choices">' + choiceButton('deck', art.face('deck', '덱', '2장')) + from + '</div>';
+        ? choiceButton('discard', cardFace(choice.discardTop), choice.discardTop.key, cardTip(choice.discardTop))
+        : choice.from.map(function (f) { return choiceButton(f.id, art.face('hand', escapeHtml(f.nickname), '손에서'), undefined, tip(f.nickname + '의 손패', '그 사람의 손에서 무작위 1장을 뽑습니다.')); }).join('');
+      return '<p>첫 번째 카드를 어디서 뽑을까요?</p><div class="choices">' + choiceButton('deck', art.face('deck', '덱', '2장'), undefined, tip('덱', '덱 맨 위에서 카드를 뽑습니다.')) + from + '</div>';
     }
     if (aimed && picked) {
       var seat = seatById(aimed);
-      var options = (seat.handCount ? choiceButton('hand', art.face('hand', '손패', '무작위')) : '')
+      var options = (seat.handCount ? choiceButton('hand', art.face('hand', '손패', '무작위'), undefined, tip('손패', '손에 든 카드 중 무작위 1장입니다. 무엇인지는 고르기 전에 알 수 없습니다.')) : '')
         + seat.equip.map(cardChoice).join('');
       return '<p><strong>' + escapeHtml(seat.nickname) + '</strong>님의 어떤 카드를 고를까요?</p><div class="choices">' + options + '</div>';
     }
     if (state.waiting && state.waiting.storeCards) {
-      return '<p>' + escapeHtml(nameOf(state.waitingId)) + '님이 잡화점에서 고르는 중</p><div class="choices">' + state.waiting.storeCards.map(function (c) { return '<span class="bang-card static' + blue(c.key) + '">' + cardFace(c) + '</span>'; }).join('') + '</div>';
+      return '<p>' + escapeHtml(nameOf(state.waitingId)) + '님이 잡화점에서 고르는 중</p><div class="choices">' + state.waiting.storeCards.map(function (c) { return '<span class="bang-card static' + blue(c.key) + '"' + cardTip(c) + '>' + cardFace(c) + '</span>'; }).join('') + '</div>';
     }
     return '';
   }
@@ -233,19 +237,20 @@
       $('result').classList.toggle('hidden', !state.result);
       setHtml('result', state.result ? '<b>' + escapeHtml(state.result.message) + '</b>' + (state.result.winners.length ? '<p>승리: ' + escapeHtml(state.result.winners.join(', ')) + '</p>' : '') : '');
       setHtml('seats', state.seats.map(seatHtml).join(''));
-      setHtml('piles', playing ? '<span>덱 ' + state.deckCount + '장</span><span>버린 카드: ' + (state.discardTop ? state.discardTop.icon + ' ' + escapeHtml(state.discardTop.name) + ' ' + state.discardTop.suit + state.discardTop.rank : '없음') + '</span>' : '');
+      setHtml('piles', playing ? '<span>덱 ' + state.deckCount + '장</span><span>버린 카드: ' + (state.discardTop ? '<span class="pile-top"' + cardTip(state.discardTop) + '>' + state.discardTop.icon + ' ' + escapeHtml(state.discardTop.name) + ' ' + state.discardTop.suit + state.discardTop.rank + '</span>' : '없음') + '</span>' : '');
       var prompt = playing ? promptHtml() : '';
       $('prompt').classList.toggle('hidden', !prompt);
       setHtml('prompt', prompt);
       var mine = seatById(you.id);
       setHtml('me', playing && mine && you.role
         ? '<p><b class="role role-' + you.role.key + '">' + escapeHtml(you.role.name) + '</b> ' + escapeHtml(you.role.goal) + '</p>'
-          + '<p><b>' + escapeHtml(mine.character.name) + '</b> ' + escapeHtml(mine.character.text) + (mine.alive ? ' · 내 사정거리 ' + you.range : '') + '</p>'
+          + '<p><b' + tip('🤠 ' + mine.character.name, mine.character.text) + '>' + escapeHtml(mine.character.name) + '</b> ' + escapeHtml(mine.character.text) + (mine.alive ? ' · 내 사정거리 ' + you.range : '') + '</p>'
         : '');
       setHtml('hand', playing ? handHtml() : '');
       $('card-note').textContent = card && !healing ? card.name + ': ' + card.text + (you.myTurn && you.stage === 'play' && !card.use && card.why ? ' (' + card.why + ')' : '') : '';
     }
     renderButtons();
+    refreshTip();
     setHtml('history', state.history.slice().reverse().map(function (item) { return '<div>' + escapeHtml(item.text) + '</div>'; }).join(''));
     renderStartConfirm();
   }
@@ -263,6 +268,45 @@
     chip.classList.toggle('low', seconds <= 10 && !state.paused);
   }
   setInterval(function () { if (state) renderTimer(); }, 500);
+
+  // 마우스를 올리거나 키보드로 포커스하면 data-tip 설명을 띄운다. 화면이 다시 그려져 대상이 사라지면 지금 위치에서 다시 찾는다.
+  var tipBox = document.createElement('div');
+  tipBox.className = 'bang-tip';
+  tipBox.setAttribute('role', 'tooltip');
+  document.body.appendChild(tipBox);
+  var tipAnchor = null;
+  var pointer = null;
+  function hideTip() { tipAnchor = null; tipBox.classList.remove('show'); }
+  function showTip(el) {
+    var lines = (el.getAttribute('data-tip') || '').split('\n');
+    tipAnchor = el;
+    tipBox.innerHTML = '<b>' + escapeHtml(lines[0]) + '</b>' + (lines[1] ? '<span>' + escapeHtml(lines.slice(1).join(' ')) + '</span>' : '');
+    tipBox.classList.add('show');
+    var r = el.getBoundingClientRect();
+    var w = tipBox.offsetWidth;
+    var h = tipBox.offsetHeight;
+    var x = Math.min(Math.max(6, r.left + r.width / 2 - w / 2), document.documentElement.clientWidth - w - 6);
+    var y = r.top - h - 8;
+    if (y < 6) y = r.bottom + 8;
+    tipBox.style.left = x + 'px';
+    tipBox.style.top = y + 'px';
+  }
+  function tipTarget(node) { return node && node.closest ? node.closest('[data-tip]') : null; }
+  document.addEventListener('mouseover', function (event) {
+    pointer = { x: event.clientX, y: event.clientY };
+    var el = tipTarget(event.target);
+    if (el) { if (el !== tipAnchor) showTip(el); } else hideTip();
+  });
+  document.addEventListener('mousemove', function (event) { pointer = { x: event.clientX, y: event.clientY }; });
+  document.addEventListener('mouseleave', hideTip);
+  document.addEventListener('focusin', function (event) { var el = tipTarget(event.target); if (el) showTip(el); });
+  document.addEventListener('focusout', hideTip);
+  window.addEventListener('scroll', hideTip, true);
+  function refreshTip() {
+    if (!tipAnchor || document.body.contains(tipAnchor)) return;
+    var under = pointer ? tipTarget(document.elementFromPoint(pointer.x, pointer.y)) : null;
+    if (under) showTip(under); else hideTip();
+  }
 
   function reset() { picked = null; aimed = null; healing = null; }
 

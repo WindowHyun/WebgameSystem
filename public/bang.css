@@ -76,6 +76,11 @@ button.bang-card:hover:not(:disabled),button.bang-card:active:not(:disabled){bac
 .bang-card.dim{filter:grayscale(.75) brightness(.8)}
 .bang-card.picked{transform:translateY(-8px);box-shadow:inset 0 0 0 2px #f9e8bd,0 0 0 3px #ffd166,0 8px 14px #0007;filter:none}
 .bang-card:disabled{opacity:1}
+.pile-top{text-decoration:underline dotted;cursor:help}
+.bang-seat .character,.bang-seat .chip,.me b[data-tip]{cursor:help}
+.bang-tip{position:fixed;z-index:1000;display:none;max-width:240px;padding:8px 10px;border:1px solid #3b2414;border-radius:8px;background:#2b1c10;color:#fff1d6;box-shadow:0 6px 16px #0008;font-size:12px;line-height:1.5;text-align:left;pointer-events:none}
+.bang-tip.show{display:block}
+.bang-tip b{display:block;margin-bottom:2px;color:#ffd166;font-size:13px}
 .card-note{min-height:1.4em;color:#fff1d6;font-size:12px;text-align:center}
 
 .rules-fold{width:100%;font-size:13px}
