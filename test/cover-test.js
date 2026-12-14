@@ -68,7 +68,7 @@ async function basic(page, label) {
   await wait(250);
   const shown = await page.evaluate(COVER);
   check(`${label}: 우클릭하면 화면 전체가 덮인다`, !!shown && shown.full, JSON.stringify(shown));
-  check(`${label}: 그림이 실제로 뜬다`, !!shown && shown.loaded && /^cover-\d\.webp$/.test(shown.src), JSON.stringify(shown));
+  check(`${label}: 그림이 실제로 뜬다`, !!shown && shown.loaded && /^cover-\d+\.webp$/.test(shown.src), JSON.stringify(shown));
   check(`${label}: 탭 제목이 게임 이름이 아니다`, !!shown && shown.title !== before && /올리브영/.test(shown.title), shown && shown.title);
   await page.mouse.click(700, 60, { button: 'right' });
   await wait(200);
@@ -201,7 +201,7 @@ console.error = (...args) => { serverLog.push(args.join(' ')); originalError(...
       const page = await enter(browser, port, null, '구경', device);
       await page.evaluate(() => window.bossCover.show());
       const st = await page.evaluate(COVER);
-      check(`${label} PC 쇼핑몰 화면으로 가린다`, !!st && /^cover-\d\.webp$/.test(st.src), JSON.stringify(st));
+      check(`${label} PC 쇼핑몰 화면으로 가린다`, !!st && /^cover-\d+\.webp$/.test(st.src), JSON.stringify(st));
       await page.context().close();
     }
     // [이슈] 갤럭시 폰은 S펜·에어 뷰 때문에 "hover가 된다"고 답하기도 한다. 예전에는 그래서 폰에서 PC
