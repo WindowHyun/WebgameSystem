@@ -92,7 +92,20 @@ console.log('\n=== 덱과 시작 ===');
   const a = two.join({ nickname: 'a' }).playerId;
   const b = two.join({ nickname: 'b' }).playerId;
   two.setReady(a, true); two.setReady(b, true);
-  check('두 명으로는 시작할 수 없다', typeof two.begin(a) === 'string');
+  check('두 명도 시작할 수 있다', two.begin(a) === null);
+  const d = two._debug();
+  check('2명: 역할 없이 결투자만 있고 보안관이 없다', d.seats.every((s) => s.role === 'duelist') && d.lawmanId === null);
+  check('2명: 모두 능력 카드를 받고 상대에게 보인다', two.stateFor(b).seats.every((s) => s.character && s.roleName === '결투자'));
+  d.seats[1].hp = 1;
+  d.seats[1].hand = []; d.seats[0].hand = [card('bang')];
+  const cur = d.seats[d.turn].id === a ? 0 : 1;
+  if (cur === 1) { d.seats[0].hp = 1; d.seats[1].hand = [card('bang')]; }
+  const tgt = 1 - cur;
+  d.seats[tgt].hp = 1; d.seats[tgt].hand = []; d.seats[tgt].equip = []; d.seats[tgt].character = 'willy';
+  d.seats[cur].equip = [];
+  two.play(d.seats[cur].id, d.seats[cur].hand[0].id, d.seats[tgt].id);
+  two.respond && two.respond(d.seats[tgt].id, null);
+  check('2명: 상대를 쓰러뜨리면 그 사람이 이긴다', two._debug().phase === 'result' && two._debug().result.winners[0] === d.seats[cur].nickname, JSON.stringify(two._debug().result));
   two.dispose();
 }
 for (const [n, expected] of [[4, { sheriff: 1, renegade: 1, outlaw: 2 }], [5, { sheriff: 1, renegade: 1, outlaw: 2, deputy: 1 }], [6, { sheriff: 1, renegade: 1, outlaw: 3, deputy: 1 }], [7, { sheriff: 1, renegade: 1, outlaw: 3, deputy: 2 }]]) {

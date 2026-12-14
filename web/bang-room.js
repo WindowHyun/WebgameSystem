@@ -25,7 +25,7 @@ const { cleanNickname } = require('./protocol');
 const { createCoverPause } = require('./cover-pause');
 const { CARDS, CHARACTERS, ROLES, ROLES_BY_COUNT, buildDeck } = require('./bang-cards');
 
-const MIN_PLAYERS = 3;
+const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 7;
 const ROOM_CAPACITY = 10; // 뛰는 7명 + 구경 자리
 const REVEAL_ROUND = 4;   // 3명: 이 바퀴가 시작될 때 역할 공개
@@ -85,6 +85,7 @@ function createBangRoom(options) {
   const inGame = (id) => { const s = seatOf(id); return phase === 'playing' && !!s && !s.left; };
   const pick = (n) => Math.min(n - 1, Math.floor(random() * n));
   const three = () => seats.length === 3;
+  const duel = () => seats.length === 2; // 2명: 역할 없이 능력 카드만 받고 끝까지 싸운다
 
   function shuffled(list) {
     const out = list.slice();
@@ -467,6 +468,10 @@ function createBangRoom(options) {
   function verdict(dead) {
     const left = alive();
     const outlaws = seats.filter((s) => s.role === 'outlaw');
+    if (duel()) {
+      if (left.length === 1) return { winners: left, message: `마지막까지 살아남은 ${left[0].nickname}님의 승리!` };
+      return null;
+    }
     if (three()) {
       const lawman = seatOf(lawmanId);
       if (!lawman.alive) {
@@ -866,7 +871,7 @@ function createBangRoom(options) {
     if (going.length < MIN_PLAYERS) return `뱅!은 ${MIN_PLAYERS}명부터 할 수 있습니다.`;
     if (going.length > MAX_PLAYERS) return `뱅!은 ${MAX_PLAYERS}명까지 할 수 있습니다. 준비한 사람을 ${MAX_PLAYERS}명 이하로 맞춰 주세요.`;
     const count = going.length;
-    const roles = shuffled(ROLES_BY_COUNT[count]).slice(0, count);
+    const roles = count === 2 ? ['duelist', 'duelist'] : shuffled(ROLES_BY_COUNT[count]).slice(0, count);
     const characters = shuffled(Object.keys(CHARACTERS));
     deck = shuffled(buildDeck());
     discard = [];
@@ -882,10 +887,11 @@ function createBangRoom(options) {
       const at = seats.findIndex((s) => s.role === 'sheriff');
       [seats[first].role, seats[at].role] = [seats[at].role, seats[first].role];
     }
-    const lawman = seats.find((s) => s.role === 'sheriff') || seats.find((s) => s.role === 'renegade');
-    lawmanId = lawman.id;
-    revealed = count > 3;
-    if (revealed) {
+    const lawman = count === 2 ? null : seats.find((s) => s.role === 'sheriff') || seats.find((s) => s.role === 'renegade');
+    lawmanId = lawman ? lawman.id : null;
+    revealed = count !== 3;
+    if (count === 2) for (const s of seats) s.shown = true;
+    else if (revealed) {
       lawman.shown = true;
       lawman.hp += 1;
       lawman.maxHp += 1;
@@ -906,6 +912,7 @@ function createBangRoom(options) {
     history.length = 0;
     note(`${count}명이 게임을 시작합니다. 룰렛으로 순서를 정했습니다: ${seats.map((s, i) => seats[(first + i) % count]).map((s, i) => `${i + 1}번 ${s.nickname}`).join(', ')}`);
     note(`${seats[turn].nickname}님부터입니다.`);
+    if (count === 2) note('2명은 역할 없이 능력 카드만 받고 겨룹니다. 먼저 쓰러지는 쪽이 집니다.');
     if (count === 3) note(`역할은 ${REVEAL_ROUND}바퀴째가 시작될 때 공개합니다. 그전에 보안관이 죽으면 승자 없이 끝납니다.`);
     act(starter.nickname, `게임 시작 (${count}명: ${seats.map((s) => s.nickname).join(', ')})`);
     beginTurn();
@@ -1007,6 +1014,7 @@ function createBangRoom(options) {
   }
 
   function roleGoal(seat) {
+    if (duel()) return ROLES.duelist.goal;
     if (!three()) return ROLES[seat.role].goal;
     if (!revealed) {
       // 배신자에게는 보안관 카드가 남았든 아니든 같은 글을 보인다(글이 다르면 남은 카드를 알게 된다).

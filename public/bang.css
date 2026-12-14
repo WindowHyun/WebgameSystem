@@ -40,6 +40,7 @@ button.bang-seat.aimed,button.bang-seat.aimed:hover:not(:disabled){background:#f
 .role-deputy{background:#cde7b0;color:#2f4a12}
 .role-outlaw{background:#f4a6a6;color:#6a0f0f}
 .role-renegade{background:#d6c2f0;color:#3d1d6b}
+.role-duelist{background:#cfe0f5;color:#13335a}
 .role.secret{border:1px dashed currentColor}
 
 .piles{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;color:#f5e6d3;font-size:12px}
