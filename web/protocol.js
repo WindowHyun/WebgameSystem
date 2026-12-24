@@ -119,6 +119,8 @@ const CARD_GAME_MESSAGES = {
     move: (m) => ([m.x, m.z, m.a, m.v, m.slip].every((v) => Number.isFinite(v) && Math.abs(v) < 10000)
       && Number.isInteger(m.flags) && m.flags >= 0 && m.flags < 16 && Number.isInteger(m.fix) ? null : 'x/z/a/v/slip/flags/fix'),
     use: () => null,
+    nitro: () => null,
+    look: (m) => (Number.isInteger(m.look) && m.look >= 0 && m.look < 100 ? null : 'look'),
   },
   // 뱅!: 카드 쓰기(대상, 강탈·캣 벌루는 가져올 곳)·대응(null이면 맞는다)·고르기·차례 끝내기·버리기·회복(2장).
   // 쓸 수 있는 카드와 대상인지는 방이 본다.

@@ -118,6 +118,8 @@ const CARD_GAME_ACTIONS = {
     bots: (room, id, m) => room.setBots(id, m.on),
     move: (room, id, m) => room.move(id, m),
     use: (room, id) => room.use(id),
+    nitro: (room, id) => room.nitro(id),
+    look: (room, id, m) => room.setLook(id, m.look),
   },
   // 칩이 없는 뱅!. 덱·손패·역할은 서버만 알고, 화면은 낼 카드와 대상·선택만 보낸다.
   bang: {

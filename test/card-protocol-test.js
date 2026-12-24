@@ -104,6 +104,8 @@ const SENT = {
     { type: 'bots', on: false },
     { type: 'move', x: 1.25, z: -40, a: 3.1, v: 30, slip: 0.5, flags: 3, fix: 0 },
     { type: 'use' },
+    { type: 'nitro' },
+    { type: 'look', look: 3 },
   ],
   bang: [
     ...COMMON,
@@ -188,6 +190,7 @@ const BAD = [
   ['카트 위치가 문자열', 'kart', { type: 'move', x: '1', z: 0, a: 0, v: 0, slip: 0, flags: 0, fix: 0 }],
   ['카트 위치가 null(NaN)', 'kart', { type: 'move', x: null, z: 0, a: 0, v: 0, slip: 0, flags: 0, fix: 0 }],
   ['카트 위치가 터무니없이 멈', 'kart', { type: 'move', x: 1e9, z: 0, a: 0, v: 0, slip: 0, flags: 0, fix: 0 }],
+  ['카트 캐릭터가 소수', 'kart', { type: 'look', look: 1.5 }],
   ['카트 트랙이 객체', 'kart', { type: 'track', track: { $ne: null } }],
   ['뱅에 카드 없이 쓰기', 'bang', { type: 'play' }],
   ['뱅 대상이 객체', 'bang', { type: 'play', card: 'c1', target: { $ne: null } }],
