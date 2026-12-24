@@ -12,6 +12,7 @@ const STEP = 4;       // 중심선 점 사이 거리
 const HALF = 7;       // 도로 절반 너비
 const SHOULDER = 5;   // 도로 밖 갓길(느려진다). 그 바깥은 벽이다.
 const LIMIT = HALF + SHOULDER;
+const PAD_RADIUS = 2.6; // 가속 발판에 닿았다고 보는 거리
 const SCALE = 1.25;   // 아래 조절점을 이만큼 키워 쓴다(한 바퀴 25~40초)
 
 const CONTROLS = {
@@ -73,6 +74,11 @@ function buildTrack(id) {
       track.boxes.push([Math.round(at.x * 100) / 100, Math.round(at.z * 100) / 100]);
     }
   }
+  // 가속 발판: 밟으면 잠깐 빨라진다. [x, z, 방향]
+  track.pads = [[0.05, 0], [0.27, -3.5], [0.5, 3.5], [0.74, 0]].map(([part, lat]) => {
+    const at = poseAt(track, part * s, lat);
+    return { s: part * s, lat, x: Math.round(at.x * 100) / 100, z: Math.round(at.z * 100) / 100, a: Math.round(at.a * 1000) / 1000 };
+  });
   return track;
 }
 
@@ -129,4 +135,4 @@ function gap(track, to, from) {
 
 const TRACKS = Object.fromEntries(Object.keys(CONTROLS).map((id) => [id, buildTrack(id)]));
 
-module.exports = { TRACKS, HALF, SHOULDER, LIMIT, STEP, poseAt, locate, gap };
+module.exports = { TRACKS, PAD_RADIUS, HALF, SHOULDER, LIMIT, STEP, poseAt, locate, gap };

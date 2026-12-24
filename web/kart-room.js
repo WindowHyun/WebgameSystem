@@ -18,7 +18,7 @@
  */
 
 const crypto = require('crypto');
-const { TRACKS, HALF, SHOULDER, LIMIT, poseAt, locate, gap } = require('./kart-track');
+const { TRACKS, PAD_RADIUS, HALF, SHOULDER, LIMIT, poseAt, locate, gap } = require('./kart-track');
 const { createSafeTimeout, uniqueName } = require('./room-helpers');
 const { cleanNickname } = require('./protocol');
 const { error: logError } = require('../logger');
@@ -47,8 +47,13 @@ const BANANA_RADIUS = 2;
 const BANANA_MAX = 24;
 const MISSILE_SPEED = 58;
 const MISSILE_MS = 5000;
-const BOT_NAMES = ['컴퓨터 번개', '컴퓨터 바람', '컴퓨터 구름'];
-const ITEMS = ['boost', 'banana', 'missile', 'shield'];
+const BOMB_MS = 900;             // 물폭탄이 날아가는 시간
+const BOMB_RADIUS = 5.5;
+const SLOTS = 2;                 // 들고 있을 수 있는 아이템 수
+const NITRO_MS = 2000;           // 드리프트 게이지로 부스터를 얻는 가장 짧은 간격
+const LOOKS = 6;                 // 고를 수 있는 캐릭터 수(public/kart.js의 LOOKS)
+const BOT_NAMES = ['번개봇', '바람봇', '구름봇'];
+const ITEMS = ['boost', 'banana', 'missile', 'shield', 'bomb'];
 
 const round = (v, scale = 100) => Math.round(v * scale) / scale;
 
@@ -63,7 +68,7 @@ function createKartRoom(options) {
   const disconnectGraceMs = Number.isFinite(opts.disconnectGraceMs) ? opts.disconnectGraceMs : 30000;
   const safeTimeout = createSafeTimeout('카트 레이싱');
 
-  const players = []; // { id, token, nickname, connected, ready, covered }
+  const players = []; // { id, token, nickname, connected, ready, covered, look }
   const history = [];
   const dropTimers = new Map();
   let phase = 'lobby'; // lobby | playing | result
@@ -80,6 +85,7 @@ function createKartRoom(options) {
   let boxes = [];      // 상자마다 다시 나타나는 때(clock)
   let bananas = [];    // { id, x, z, by, armedAt }
   let missiles = [];   // { id, s, lat, by, target, until }
+  let bombs = [];      // { id, s, lat, by, landAt }
   let events = [];     // 다음 틱에 실어 보낼 일(맞음·부스터…)
   let nextId = 1;
   let result = null;
@@ -104,11 +110,11 @@ function createKartRoom(options) {
     const s = -7 - Math.floor(slot / 2) * 6 - (slot % 2) * 2.5;
     const lat = slot % 2 ? 3 : -3;
     return {
-      id: owner.id, nickname: owner.nickname, bot, slot, ...poseAt(track(), s, lat), v: 0, slip: 0, flags: 0,
-      s, lat, budget: 1, movedAt: 0, fix: 0, hits: 0, item: null, itemAt: 0,
+      id: owner.id, nickname: owner.nickname, bot, slot, look: owner.look, ...poseAt(track(), s, lat), v: 0, slip: 0, flags: 0,
+      s, lat, budget: 1, movedAt: 0, fix: 0, hits: 0, items: [], itemAt: 0, nitroAt: -NITRO_MS,
       shieldUntil: 0, spinUntil: 0, immuneUntil: 0, boostUntil: 0,
       lap: 0, lapAt: 0, bestLap: null, finishedAt: null, left: false,
-      skill: bot ? 26 + random() * 2.5 : 0, aim: lat, aimUntil: 0,
+      skill: bot ? 27.5 + random() * 2 : 0, aim: lat, aimUntil: 0,
     };
   }
 
@@ -128,7 +134,7 @@ function createKartRoom(options) {
     if (kart.bestLap === null || took < kart.bestLap) kart.bestLap = took;
     if (lap < LAPS || kart.finishedAt !== null) return;
     kart.finishedAt = at;
-    kart.item = null;
+    kart.items = [];
     const place = standing().indexOf(kart) + 1;
     events.push({ k: 'finish', i: karts.indexOf(kart), n: place });
     note(`${kart.nickname} ${place}위로 완주! (${timeText(at)})`);
@@ -152,7 +158,7 @@ function createKartRoom(options) {
     if (phase !== 'playing') return;
     stopTimer();
     const order = standing().filter((k) => !k.left);
-    const ranking = order.map((k, index) => ({ id: k.id, nickname: k.nickname, bot: k.bot, rank: index + 1, time: k.finishedAt, bestLap: k.bestLap }));
+    const ranking = order.map((k, index) => ({ id: k.id, nickname: k.nickname, bot: k.bot, look: k.look, rank: index + 1, time: k.finishedAt, bestLap: k.bestLap }));
     const winner = ranking[0];
     phase = 'result';
     result = {
@@ -189,7 +195,7 @@ function createKartRoom(options) {
   function drawItem(kart) {
     const active = standing().filter((k) => !k.left);
     const behind = active.length > 1 ? active.indexOf(kart) / (active.length - 1) : 0.5;
-    const weights = [1 + behind * 3, 3 - behind * 2, behind * 2.5, 2 - behind];
+    const weights = [1 + behind * 3, 3 - behind * 2, behind * 2.5, 2 - behind, 0.6 + behind * 1.4];
     let pick = random() * weights.reduce((sum, w) => sum + w, 0);
     for (let i = 0; i < ITEMS.length; i += 1) { pick -= weights[i]; if (pick < 0) return ITEMS[i]; }
     return ITEMS[0];
@@ -205,11 +211,11 @@ function createKartRoom(options) {
       const t = square ? Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / square)) : 0;
       return Math.hypot(x0 + dx * t - x, z0 + dz * t - z);
     };
-    if (!kart.item) {
+    if (kart.items.length < SLOTS) {
       const index = track().boxes.findIndex(([x, z], i) => boxes[i] <= clock && away(x, z) < PICK_RADIUS);
       if (index >= 0) {
         boxes[index] = clock + BOX_RESPAWN_MS;
-        kart.item = drawItem(kart);
+        kart.items.push(drawItem(kart));
         kart.itemAt = clock + 1200 + random() * 3500; // 컴퓨터가 쓰는 때
         events.push({ k: 'pick', i: karts.indexOf(kart) });
       }
@@ -220,9 +226,9 @@ function createKartRoom(options) {
   const kartIndex = (id) => karts.findIndex((k) => k.id === id);
 
   function fire(kart) {
-    const item = kart.item;
+    const item = kart.items.shift();
     const i = karts.indexOf(kart);
-    kart.item = null;
+    kart.itemAt = clock + 1200 + random() * 3500;
     if (item === 'boost') kart.boostUntil = clock + 2000;
     if (item === 'shield') kart.shieldUntil = clock + SHIELD_MS;
     if (item === 'banana') {
@@ -234,6 +240,13 @@ function createKartRoom(options) {
       const order = standing().filter((k) => !k.left && k.finishedAt === null);
       const ahead = order[order.indexOf(kart) - 1];
       missiles.push({ id: nextId++, s: kart.s + 3, lat: kart.lat, by: kart.id, target: ahead ? ahead.id : null, until: clock + MISSILE_MS });
+    }
+    if (item === 'bomb') {
+      // 앞 카트가 갈 자리로 던진다. 앞에 아무도 없으면 조금 앞에 떨어진다.
+      const order = standing().filter((k) => !k.left && k.finishedAt === null);
+      const ahead = order[order.indexOf(kart) - 1];
+      const near = ahead && ahead.s - kart.s < 160 ? ahead : null;
+      bombs.push({ id: nextId++, s: near ? near.s + near.v * BOMB_MS / 1000 * 0.9 : kart.s + 40, lat: near ? near.lat : kart.lat, by: kart.id, landAt: clock + BOMB_MS });
     }
     events.push({ k: 'use', i, w: item });
   }
@@ -253,6 +266,16 @@ function createKartRoom(options) {
       });
       if (!struck) return true;
       hit(struck, kartIndex(m.by), 'missile');
+      return false;
+    });
+  }
+
+  function stepBombs() {
+    bombs = bombs.filter((bomb) => {
+      if (clock < bomb.landAt) return true;
+      const at = poseAt(track(), bomb.s, bomb.lat);
+      events.push({ k: 'splash', x: round(at.x), z: round(at.z) });
+      for (const k of karts) if (k.id !== bomb.by && Math.hypot(k.x - at.x, k.z - at.z) < BOMB_RADIUS) hit(k, kartIndex(bomb.by), 'bomb');
       return false;
     });
   }
@@ -280,9 +303,10 @@ function createKartRoom(options) {
     kart.x = pose.x; kart.z = pose.z;
     kart.a = pose.a - (dt ? Math.atan2(drift / dt, Math.max(8, kart.v)) : 0);
     kart.flags = clock < kart.boostUntil ? 1 : 0;
+    if (kart.boostUntil < clock + 900 && track().pads.some((p) => Math.abs(p.lat - kart.lat) < PAD_RADIUS && Math.abs(gap(track(), p.s, kart.s)) < 2)) kart.boostUntil = clock + 900;
     crossed(kart, clock);
     touch(kart, x, z);
-    if (kart.item && clock >= kart.itemAt && kart.finishedAt === null) fire(kart);
+    if (kart.items.length && clock >= kart.itemAt && kart.finishedAt === null) fire(kart);
   }
 
   // ───────────────────────────── 시계 ─────────────────────────────
@@ -322,6 +346,7 @@ function createKartRoom(options) {
         else touch(kart, kart.x, kart.z); // 서 있는 카트에 바나나가 놓이거나 상자가 다시 나타난 경우
       }
       stepMissiles(dt);
+      stepBombs();
       if (phase === 'playing' && ((closeAt !== null && clock >= closeAt) || clock >= MAX_RACE_MS)) finish();
     }
     onTick(snapshot());
@@ -334,13 +359,14 @@ function createKartRoom(options) {
     return {
       type: 'kartTick', n: raceNo, t: Math.round(clock), hold: Math.round(hold), paused,
       left: closeAt === null ? null : Math.max(0, Math.round(closeAt - clock)),
-      // [x, z, 방향, 속도, 미끄러짐, 표시(1 부스터·2 드리프트·4 방패·8 미끄러지는 중), 바퀴, 순위, 아이템, 되돌림 번호, 맞은 횟수]
+      // [x, z, 방향, 속도, 미끄러짐, 표시(1 부스터·2 드리프트·4 방패·8 미끄러지는 중), 바퀴, 순위, 아이템들, 되돌림 번호, 맞은 횟수, 가장 빠른 바퀴]
       k: karts.map((k) => [round(k.x), round(k.z), round(k.a, 1000), round(k.v, 10), round(k.slip),
         k.flags | (clock < k.shieldUntil ? 4 : 0) | (clock < k.spinUntil ? 8 : 0),
-        Math.max(0, Math.min(LAPS, k.lap)), order.indexOf(k) + 1, k.item, k.fix, k.hits]),
+        Math.max(0, Math.min(LAPS, k.lap)), order.indexOf(k) + 1, k.items, k.fix, k.hits, k.bestLap === null ? null : Math.round(k.bestLap)]),
       gone: boxes.reduce((list, until, i) => { if (until > clock) list.push(i); return list; }, []),
       b: bananas.map((b) => [b.id, b.x, b.z]),
       m: missiles.map((m) => { const p = poseAt(track(), m.s, m.lat); return [m.id, round(p.x), round(p.z), round(p.a, 1000)]; }),
+      w: bombs.map((w) => { const p = poseAt(track(), w.s, w.lat); return [w.id, round(p.x), round(p.z), Math.round(w.landAt - clock), kartIndex(w.by)]; }),
       e: events,
     };
   }
@@ -380,8 +406,14 @@ function createKartRoom(options) {
     stopTimer();
     for (const drop of dropTimers.values()) clearTimeout(drop);
     dropTimers.clear();
-    players.length = 0; history.length = 0; karts = []; boxes = []; bananas = []; missiles = []; events = [];
+    players.length = 0; history.length = 0; karts = []; boxes = []; bananas = []; missiles = []; bombs = []; events = [];
     phase = 'lobby'; trackId = 'meadow'; botsOn = true; paused = false; hold = 0; clock = 0; closeAt = null; result = null;
+  }
+
+  /** 아직 아무도 안 고른 캐릭터(모두 쓰는 중이면 무작위). */
+  function freeLook(taken = players.map((p) => p.look)) {
+    const free = Array.from({ length: LOOKS }, (_, i) => i).filter((i) => !taken.includes(i));
+    return free.length ? free[0] : Math.floor(random() * LOOKS);
   }
 
   function join({ nickname, token }) {
@@ -401,7 +433,7 @@ function createKartRoom(options) {
       return { playerId: restored.id, token: restored.token, restored: true };
     }
     if (players.length >= ROOM_CAPACITY) return { error: `방이 가득 찼습니다. (최대 ${ROOM_CAPACITY}명)` };
-    const player = { id: makeId(), token: makeToken(), nickname: uniqueNickname(clean), connected: true, ready: false, covered: false };
+    const player = { id: makeId(), token: makeToken(), nickname: uniqueNickname(clean), connected: true, ready: false, covered: false, look: freeLook() };
     players.push(player);
     act(player.nickname, `입장${phase === 'playing' ? ' (진행 중 - 다음 경주부터)' : ''}`);
     changed();
@@ -477,6 +509,14 @@ function createKartRoom(options) {
     return null;
   }
 
+  function setLook(id, look) {
+    if (inGame(id)) return '경주 중에는 바꿀 수 없습니다.';
+    if (!Number.isInteger(look) || look < 0 || look >= LOOKS) return '없는 캐릭터입니다.';
+    find(id).look = look;
+    changed();
+    return null;
+  }
+
   function setBots(id, on) {
     if (phase === 'playing') return '경주 중에는 바꿀 수 없습니다.';
     botsOn = on === true;
@@ -495,11 +535,12 @@ function createKartRoom(options) {
     if (going.length > MAX_PLAYERS) return `카트 레이싱은 ${MAX_PLAYERS}명까지 할 수 있습니다. 준비한 사람을 ${MAX_PLAYERS}명 이하로 맞춰 주세요.`;
     // 출발 자리는 섞되, 컴퓨터를 앞줄에 세운다(사람이 제치며 달리게).
     const humans = going.map((p) => ({ p, key: random() })).sort((a, b) => a.key - b.key).map((entry) => entry.p);
-    const bots = botsOn ? BOT_NAMES.slice(0, Math.max(0, FILL_TO - humans.length)).map((nickname, i) => ({ id: `bot-${i}`, nickname })) : [];
+    const looks = humans.map((p) => p.look);
+    const bots = botsOn ? BOT_NAMES.slice(0, Math.max(0, FILL_TO - humans.length)).map((nickname, i) => { const look = freeLook(looks); looks.push(look); return { id: `bot-${i}`, nickname, look }; }) : [];
     raceNo += 1;
     karts = [...bots, ...humans].map((owner, slot) => makeKart(owner, slot, slot < bots.length));
     clock = 0; hold = COUNTDOWN_MS; paused = false; pauseUsed = 0; closeAt = null; result = null;
-    boxes = track().boxes.map(() => 0); bananas = []; missiles = []; events = [];
+    boxes = track().boxes.map(() => 0); bananas = []; missiles = []; bombs = []; events = [];
     phase = 'playing';
     for (const p of players) p.ready = false;
     note(`${track().name}에서 ${going.length}명이 출발합니다. (${going.map((p) => p.nickname).join(', ')})`);
@@ -540,8 +581,18 @@ function createKartRoom(options) {
   function use(id) {
     const kart = kartOf(id);
     // 아이템 버튼은 연타하기 쉽다. 쓸 수 없는 때는 오류 창을 띄우지 않고 넘어간다.
-    if (!running() || !kart || kart.left || !kart.item || kart.finishedAt !== null || clock < kart.spinUntil) return null;
+    if (!running() || !kart || kart.left || !kart.items.length || kart.finishedAt !== null || clock < kart.spinUntil) return null;
     fire(kart);
+    return null;
+  }
+
+  /** 드리프트 게이지를 가득 채웠다. 게이지는 화면이 재므로, 여기서는 너무 자주 얻지 못하게만 막는다. */
+  function nitro(id) {
+    const kart = kartOf(id);
+    if (!running() || !kart || kart.left || kart.finishedAt !== null || kart.items.length >= SLOTS || clock - kart.nitroAt < NITRO_MS) return null;
+    kart.nitroAt = clock;
+    kart.items.push('boost');
+    events.push({ k: 'nitro', i: karts.indexOf(kart) });
     return null;
   }
 
@@ -558,10 +609,10 @@ function createKartRoom(options) {
       raceNo,
       laps: LAPS,
       trackId,
-      tracks: Object.values(TRACKS).map(({ id: key, name, level }) => ({ id: key, name, level })),
-      track: { points: t.points, boxes: t.boxes, half: HALF, shoulder: SHOULDER },
+      tracks: Object.values(TRACKS).map((x) => ({ id: x.id, name: x.name, level: x.level, map: x.points.filter((_, i) => i % 4 === 0).map((p) => p.map(Math.round)) })),
+      track: { points: t.points, boxes: t.boxes, pads: t.pads.map((p) => [p.x, p.z, p.a]), padRadius: PAD_RADIUS, half: HALF, shoulder: SHOULDER },
       bots: botsOn,
-      karts: karts.map((k) => ({ id: k.id, nickname: k.nickname, bot: k.bot, left: k.left, finished: k.finishedAt })),
+      karts: karts.map((k) => ({ id: k.id, nickname: k.nickname, bot: k.bot, look: k.look, left: k.left, finished: k.finishedAt })),
       now: phase === 'lobby' ? null : { ...snapshot(), e: [] },
       minPlayers: MIN_PLAYERS,
       maxPlayers: MAX_PLAYERS,
@@ -571,7 +622,7 @@ function createKartRoom(options) {
       history: history.slice(-12),
       you: me ? { id: me.id, ready: me.ready, inGame: inGame(me.id) } : null,
       players: players.filter((p) => p.connected || inGame(p.id)).map((p) => ({
-        id: p.id, nickname: p.nickname, connected: p.connected, ready: p.ready, inGame: inGame(p.id),
+        id: p.id, nickname: p.nickname, connected: p.connected, ready: p.ready, inGame: inGame(p.id), look: p.look,
       })),
     };
   }
@@ -583,8 +634,8 @@ function createKartRoom(options) {
   }
 
   return {
-    join, disconnect, leave, setCovered, setReady, setTrack, setBots, begin, move, use, rosterList, stateFor, dispose,
-    _debug: () => ({ players, karts, phase, clock, hold, paused, closeAt, bananas, missiles, boxes, tick, fire, track: track() }), // 테스트용
+    join, disconnect, leave, setCovered, setReady, setTrack, setLook, setBots, begin, move, use, nitro, rosterList, stateFor, dispose,
+    _debug: () => ({ players, karts, phase, clock, hold, paused, closeAt, bananas, missiles, bombs, boxes, tick, fire, track: track() }), // 테스트용
     status: () => ({ phase, playerCount: players.filter((p) => p.connected).length }),
   };
 }

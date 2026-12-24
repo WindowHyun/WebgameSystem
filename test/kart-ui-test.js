@@ -27,7 +27,7 @@ const shot = async (page, name) => { if (process.env.KART_SHOTS) await page.scre
 
 /** 주고받는 메시지를 엿보고, window.autopilot이 켜지면 방향키를 대신 누른다. */
 function spy() {
-  const seen = { state: null, tick: null, move: null, fixes: 0 };
+  const seen = { state: null, tick: null, move: null, fixes: 0, nitros: 0 };
   window.seen = seen;
   const Native = window.WebSocket;
   window.WebSocket = class extends Native {
@@ -36,7 +36,7 @@ function spy() {
       this.addEventListener('message', (event) => {
         const data = JSON.parse(event.data);
         if (data.type === 'kartState') seen.state = data;
-        if (data.type === 'kartTick') seen.tick = data;
+        if (data.type === 'kartTick') { seen.tick = data; seen.nitros += data.e.filter((e) => e.k === 'nitro').length; }
       });
     }
     send(text) {
@@ -59,12 +59,14 @@ function spy() {
     const { points } = seen.state.track;
     let near = 0;
     points.forEach((p, i) => { if (Math.hypot(p[0] - move.x, p[1] - move.z) < Math.hypot(points[near][0] - move.x, points[near][1] - move.z)) near = i; });
-    const goal = points[(near + 5) % points.length];
-    const want = Math.atan2(goal[0] - move.x, goal[1] - move.z) - move.a;
-    const turn = Math.atan2(Math.sin(want), Math.cos(want));
-    key('ArrowLeft', turn > 0.09);
-    key('ArrowRight', turn < -0.09);
-    key('ShiftLeft', Math.abs(turn) > 0.45);
+    const goal = points[(near + 3 + Math.round(move.v / 9)) % points.length];
+    const angle = (from) => { const want = Math.atan2(goal[0] - move.x, goal[1] - move.z) - from; return Math.atan2(Math.sin(want), Math.cos(want)); };
+    const path = angle(move.a);               // 나아가는 쪽과의 차이
+    const turn = path * 0.6 + angle(move.a + move.slip) * 0.4;
+    key('ArrowLeft', turn > 0.06);
+    key('ArrowRight', turn < -0.06);
+    if (!held.ShiftLeft && Math.abs(path) > 0.24) key('ShiftLeft', true);
+    else if (held.ShiftLeft && (Math.abs(path) < 0.08 || path * move.slip < 0)) key('ShiftLeft', false);
     key('Space', true); key('Space', false);
   }, 40);
 }
@@ -98,6 +100,9 @@ async function enter(browser, nickname, options) {
     }
     check('트랙을 고르면 버튼과 위쪽 이름이 바뀐다', (await page.textContent('#track-name')) === '초원 서킷');
 
+    await page.click('[data-look="4"]');
+    await page.waitForSelector('[data-look="4"][aria-pressed=true]');
+    check('캐릭터를 고를 수 있다', await page.evaluate(() => window.seen.state.players[0].look === 4));
     await page.click('#ready');
     await page.click('#start:not([disabled])');
     check('시작 전에 컴퓨터 카트 수를 알려 준다', /컴퓨터 카트 3대/.test(await page.textContent('#start-confirm-ready')));
@@ -110,7 +115,7 @@ async function enter(browser, nickname, options) {
     await wait(9000);
     await shot(page, 'race');
     check('출발한 뒤에는 카운트다운이 사라진다', !(await page.isVisible('#count')));
-    check('키를 누르면 달린다', Number(await page.textContent('#speed')) > 40, await page.textContent('#speed'));
+    check('키를 누르면 달린다', Number(await page.textContent('#speed')) > 60, await page.textContent('#speed'));
 
     // 구경꾼: 진행 중에 들어온 폰
     const phone = await enter(browser, '박서준', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -128,6 +133,8 @@ async function enter(browser, nickname, options) {
     console.log(`        기록 ${mine && mine.time}ms, ${mine && mine.rank}위 / ${result.ranking.map((r) => `${r.nickname} ${r.time}`).join(', ')}`);
     await wait(500);
     check('결과표가 뜬다', (await page.locator('#result tr').count()) === 5);
+    check('그림에 깨지는 글자(이모지)를 쓰지 않는다', !(await page.evaluate(() => /\p{Extended_Pictographic}/u.test(document.body.innerText))));
+    check('드리프트로 게이지를 채워 부스터를 얻는다', await page.evaluate(() => window.seen.nitros > 0));
     await shot(page, 'result');
 
     // 폰: 구경하던 사람이 다음 경주를 뛴다

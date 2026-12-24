@@ -79,6 +79,12 @@ for (const track of Object.values(TRACKS)) {
   check(`${MAX_PLAYERS}명이 넘으면 시작하지 않는다`, /6명까지/.test(many.room.begin(many.ids[0])));
 }
 
+{
+  const t = setup(['가', '나']);
+  check('캐릭터는 겹치지 않게 받고 대기 중에 바꿀 수 있다', t.state().players[0].look !== t.state().players[1].look && t.room.setLook(t.ids[0], 5) === null
+    && t.state().players[0].look === 5 && !!t.room.setLook(t.ids[0], 6));
+}
+
 // ── 움직임 확인 ──
 {
   const t = setup(['가']);
@@ -142,33 +148,46 @@ for (const id of Object.keys(TRACKS)) {
   t.go();
   const [a, b] = t.ids;
   let guard = 0;
-  while (!t.kart(a).item && guard < 200) { t.step(1, () => t.drive(a, 30, 1.5)); guard += 1; }
-  check('상자를 지나가면 아이템이 생기고 상자는 잠깐 사라진다', !!t.kart(a).item && t.ticks[t.ticks.length - 1].gone.length === 1);
-  t.step(45);
+  while (!t.kart(a).items.length && guard < 200) { t.step(1, () => t.drive(a, 30, 1.5)); guard += 1; }
+  check('상자를 지나가면 아이템이 생기고 상자는 잠깐 사라진다', !!t.kart(a).items.length && t.ticks[t.ticks.length - 1].gone.length === 1);
+  t.step(45, (i) => { if (i < 5) t.drive(a, 30, 1.5); }); // 그 자리에 서 있으면 다시 얻으므로 조금 비켜난다
   check('상자는 4초 뒤 다시 나타난다', t.ticks[t.ticks.length - 1].gone.length === 0);
 
-  t.kart(a).item = 'banana';
+  t.kart(a).items = ['banana'];
   t.room.use(a);
   const banana = t.debug().bananas[0];
-  check('바나나는 뒤에 놓이고 아이템은 사라진다', !!banana && t.kart(a).item === null);
+  check('바나나는 뒤에 놓이고 아이템은 사라진다', !!banana && t.kart(a).items.length === 0);
   t.step(5);
   check('방금 놓은 사람은 자기 바나나에 바로 미끄러지지 않는다', t.kart(a).hits === 0);
   while (t.kart(b).hits === 0 && guard < 600) { t.step(1, () => t.drive(b, 30, 1.5)); guard += 1; }
   check('뒤따라오던 사람이 바나나를 밟으면 미끄러지고 바나나는 사라진다', t.kart(b).hits === 1 && t.debug().bananas.length === 0);
 
   t.step(40);
-  t.kart(b).item = 'missile';
+  t.kart(b).items = ['missile'];
   const before = t.kart(a).hits;
   t.room.use(b);
   t.step(40);
   check('미사일은 바로 앞 카트를 맞힌다', t.kart(a).hits === before + 1 && t.debug().missiles.length === 0);
   t.step(40);
-  t.kart(a).item = 'shield';
+  t.kart(a).items = ['shield'];
   t.room.use(a);
-  t.kart(b).item = 'missile';
+  t.kart(b).items = ['missile'];
   t.room.use(b);
   t.step(20);
   check('방패는 한 번 막아 준다', t.kart(a).hits === before + 1 && t.ticks.some((k) => k.e.some((e) => e.k === 'block')));
+  t.step(50);
+  t.kart(b).items = ['bomb', 'boost'];
+  t.room.use(b);
+  check('아이템은 두 개까지 들고 먼저 얻은 것부터 쓴다', t.kart(b).items.join() === 'boost' && t.debug().bombs.length === 1);
+  const wet = t.kart(a).hits;
+  t.step(10, () => t.drive(a, 30, 1.5));
+  check('물폭탄은 앞 카트 자리에 떨어져 가둔다', t.kart(a).hits === wet + 1 && t.debug().bombs.length === 0);
+  t.room.nitro(b);
+  t.room.nitro(b);
+  check('드리프트 게이지로 부스터를 얻되 연달아 얻을 수는 없고 두 칸을 넘지 않는다', t.kart(b).items.join() === 'boost,boost');
+  t.room.use(b);
+  t.room.nitro(b);
+  check('2초 안에는 게이지 부스터를 또 얻지 못한다', t.kart(b).items.length === 1);
   check('아이템이 없을 때 눌러도 아무 일 없다', t.room.use(a) === null && t.debug().missiles.length === 0);
 }
 
