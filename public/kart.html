@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>카트 레이싱</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="poker.css?v=5">
+  <link rel="stylesheet" href="responsive-fixes.css?v=8">
+  <link rel="stylesheet" href="common.css?v=1">
+  <link rel="stylesheet" href="kart.css?v=1">
+</head>
+<body class="poker-page kart-page">
+  <div id="app">
+    <header class="topbar">
+      <a href="/" id="leave" class="back" aria-label="게임 선택으로 돌아가기">←</a>
+      <div><h1>카트 레이싱</h1><p id="phase">대기 중</p></div>
+      <div class="pot"><small>트랙</small><strong id="track-name">-</strong></div>
+    </header>
+
+    <section class="players-panel">
+      <div class="section-title"><b>참가자</b><small>1~6명 · 3바퀴 경주</small></div>
+      <div id="players"></div>
+    </section>
+
+    <main>
+      <section id="table">
+        <div class="round-info"><span id="status-chip">1~6명</span><span id="message">참가자들이 준비하면 시작할 수 있습니다.</span></div>
+        <div id="result" class="kart-result hidden"></div>
+        <div id="stage">
+          <canvas id="scene" aria-label="카트 경주 화면"></canvas>
+          <div id="hud" class="hidden">
+            <div class="hud-rank"><strong id="rank">1</strong><span id="rank-of">/ 4위</span></div>
+            <div class="hud-lap"><b id="lap">1 / 3 바퀴</b><span id="time">0:00.00</span></div>
+            <div id="item" class="hud-item" aria-label="가진 아이템"><i id="item-icon"></i><small id="item-name">아이템 없음</small></div>
+            <div class="hud-speed"><strong id="speed">0</strong><small>km/h</small><i class="charge"><i id="charge"></i></i></div>
+            <canvas id="minimap" width="220" height="220" aria-hidden="true"></canvas>
+            <ol id="order" aria-label="지금 순위"></ol>
+          </div>
+          <div id="count" class="hidden" role="status"></div>
+          <div id="banner" class="hidden" role="status"></div>
+          <div id="feed" aria-live="polite"></div>
+          <div id="pad" data-game-pad class="hidden">
+            <div class="pad-side"><button type="button" data-key="left" aria-label="왼쪽">◀</button><button type="button" data-key="right" aria-label="오른쪽">▶</button></div>
+            <div class="pad-side"><button type="button" data-key="brake" class="pad-small" aria-label="브레이크">감속</button><button type="button" data-key="drift">드리프트</button><button type="button" data-key="item" class="pad-item">아이템</button></div>
+          </div>
+        </div>
+        <div class="kart-setup lobby-only">
+          <div id="tracks" role="group" aria-label="트랙 고르기"></div>
+          <label class="bots"><input id="bots" type="checkbox"> 컴퓨터 카트로 4대까지 채우기</label>
+        </div>
+        <div class="kart-help">
+          <span class="keys"><b>↑ ↓ ← →</b> 운전 <b>Shift</b> 드리프트 <b>Space</b> 아이템</span>
+          <span class="touch-keys">폰은 자동으로 달립니다. 왼손으로 방향, 오른손으로 드리프트와 아이템을 누르세요.</span>
+          <button id="sound" type="button" class="secondary small" aria-pressed="true" data-help="효과음을 켜거나 끕니다.">🔊 효과음</button>
+        </div>
+        <div id="rules" class="rules lobby-only"><b>카트 레이싱 규칙</b><ul>
+          <li><b>경주</b>트랙을 3바퀴 먼저 도는 사람이 이깁니다. 잔디·모래 갓길에서는 느려집니다.</li>
+          <li><b>드리프트</b>방향키를 누른 채 드리프트를 누르면 미끄러지며 돕니다. 게이지를 채우고 떼면 순간 가속!</li>
+          <li><b>아이템</b>🚀 부스터 · 🍌 바나나(뒤에 놓기) · 🎯 미사일(바로 앞 카트) · 🛡️ 방패(8초 동안 한 번 막기)</li>
+          <li><b>마감</b>첫 사람이 완주하면 30초 안에 들어와야 합니다.</li>
+        </ul></div>
+      </section>
+
+      <section id="lobby" class="controls">
+        <div class="main-actions"><button id="ready" class="secondary" data-help="경주 참가 준비 상태를 설정하거나 취소합니다.">준비</button><button id="start" data-help="준비를 마친 참가자들과 경주를 시작합니다.">게임 시작</button></div>
+      </section>
+      <p id="action-help" class="action-help">버튼에 마우스를 올리거나 선택하면 기능 설명이 표시됩니다.</p>
+
+      <section id="history" aria-label="게임 기록"></section>
+    </main>
+  </div>
+
+  <div id="start-confirm" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="start-confirm-title"><div class="modal-card"><small>게임 시작</small><h2 id="start-confirm-title"></h2><p id="start-confirm-ready"></p><p id="start-confirm-waiting"></p><div><button id="start-cancel" class="secondary" data-help="시작하지 않고 돌아갑니다.">취소</button><button id="start-go" data-help="준비한 참가자들과 경주를 시작합니다.">시작하기</button></div></div></div>
+  <div id="error" role="alert"></div>
+  <script src="game-socket.js?v=3"></script><script src="join-next.js?v=1"></script>
+  <script type="module" src="kart.js?v=1"></script>
+  <script src="mobile.js?v=4"></script>
+  <script src="cover.js?v=15"></script>
+</body>
+</html>

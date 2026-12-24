@@ -1,0 +1,592 @@
+'use strict';
+
+/**
+ * 카트 레이싱(1~6명, 실시간). 돈이나 칩은 걸지 않는다. 트랙은 web/kart-track.js.
+ *
+ * [누가 무엇을 정하나]
+ *   - 내 카트의 움직임은 내 화면(public/kart.js)이 계산해 1초에 9번쯤 보낸다. 서버까지 왕복을 기다리면 핸들이 늦다.
+ *   - 서버는 그 위치가 낼 수 있는 속도 안인지, 벽 안인지, 트랙을 따라왔는지 확인하고 아니면 되돌린다(fix).
+ *   - 바퀴 수·순위·아이템·맞음·완주 시각과 컴퓨터 카트는 모두 서버가 정한다.
+ *
+ * [규칙]
+ *   - 3바퀴를 먼저 도는 사람이 이긴다. 사람이 4명보다 적으면 컴퓨터 카트가 자리를 채운다(끌 수 있다).
+ *   - 첫 사람이 완주하면 나머지는 30초 안에 들어와야 한다.
+ *   - 보스 키로 화면을 가린 선수가 있으면 경주가 멈추고(한 경주에 합쳐서 3분까지), 돌아오면 3초를 세고 다시 달린다.
+ *   - 연결이 끊긴 사람이 유예(기본 30초) 안에 돌아오지 않으면 경주에서 빠진다.
+ *
+ * 경주 시계(clock)는 카운트다운과 멈춤을 뺀 시간(ms)이다. 모든 효과의 끝나는 때는 이 시계로 적는다.
+ */
+
+const crypto = require('crypto');
+const { TRACKS, HALF, SHOULDER, LIMIT, poseAt, locate, gap } = require('./kart-track');
+const { createSafeTimeout, uniqueName } = require('./room-helpers');
+const { cleanNickname } = require('./protocol');
+const { error: logError } = require('../logger');
+
+const MIN_PLAYERS = 1;
+const MAX_PLAYERS = 6;
+const ROOM_CAPACITY = 12; // 달리는 6명 + 구경 자리
+const FILL_TO = 4;        // 컴퓨터 카트로 채우는 대수
+const LAPS = 3;
+const TICK_MS = 100;
+const COUNTDOWN_MS = 4000;
+const RESUME_MS = 3000;
+const CLOSE_MS = 30000;          // 첫 사람이 완주한 뒤 기다리는 시간
+const MAX_RACE_MS = 6 * 60000;   // 아무도 완주하지 않아도 여기서 끝낸다
+const MAX_PAUSE_MS = 3 * 60000;
+
+// 화면의 최고 속도(부스터)는 초당 42. 네트워크 흔들림을 봐 조금 넉넉히 준다.
+const MAX_SPEED = 48;
+const BUDGET_MS = 1500;          // 이만큼 밀린 움직임까지는 한꺼번에 받아 준다
+const PICK_RADIUS = 2.6;
+const BOX_RESPAWN_MS = 4000;
+const SPIN_MS = 1300;
+const IMMUNE_MS = 3200;
+const SHIELD_MS = 8000;
+const BANANA_RADIUS = 2;
+const BANANA_MAX = 24;
+const MISSILE_SPEED = 58;
+const MISSILE_MS = 5000;
+const BOT_NAMES = ['컴퓨터 번개', '컴퓨터 바람', '컴퓨터 구름'];
+const ITEMS = ['boost', 'banana', 'missile', 'shield'];
+
+const round = (v, scale = 100) => Math.round(v * scale) / scale;
+
+function createKartRoom(options) {
+  const opts = options || {};
+  const notify = opts.onChange || (() => {});
+  const onTick = opts.onTick || (() => {});
+  const onAction = opts.onAction || (() => {});
+  const act = (who, what) => { try { onAction(who, what); } catch { /* 로그 실패는 무시 */ } };
+  const random = opts.random || Math.random;
+  const now = opts.now || Date.now;
+  const disconnectGraceMs = Number.isFinite(opts.disconnectGraceMs) ? opts.disconnectGraceMs : 30000;
+  const safeTimeout = createSafeTimeout('카트 레이싱');
+
+  const players = []; // { id, token, nickname, connected, ready, covered }
+  const history = [];
+  const dropTimers = new Map();
+  let phase = 'lobby'; // lobby | playing | result
+  let trackId = 'meadow';
+  let botsOn = true;
+  let karts = [];
+  let raceNo = 0;
+  let clock = 0;
+  let hold = 0;        // 남은 카운트다운(ms). 0보다 크면 시계가 멈춰 있다.
+  let paused = false;
+  let pauseUsed = 0;
+  let lastTickAt = 0;
+  let closeAt = null;
+  let boxes = [];      // 상자마다 다시 나타나는 때(clock)
+  let bananas = [];    // { id, x, z, by, armedAt }
+  let missiles = [];   // { id, s, lat, by, target, until }
+  let events = [];     // 다음 틱에 실어 보낼 일(맞음·부스터…)
+  let nextId = 1;
+  let result = null;
+  let timer = null;
+
+  const makeId = () => crypto.randomBytes(8).toString('hex');
+  const makeToken = () => crypto.randomBytes(18).toString('hex');
+  const note = (text) => { history.push({ text, timestamp: now() }); if (history.length > 40) history.shift(); };
+  const find = (id) => players.find((p) => p.id === id);
+  const kartOf = (id) => karts.find((k) => k.id === id);
+  const inGame = (id) => { const kart = kartOf(id); return phase === 'playing' && !!kart && !kart.left; };
+  const track = () => TRACKS[trackId];
+  const running = () => phase === 'playing' && !paused && hold <= 0;
+  const clockNow = () => (running() ? clock + Math.max(0, Math.min(TICK_MS * 5, now() - lastTickAt)) : clock);
+  const uniqueNickname = (value, exceptId) => uniqueName(new Set(players.filter((p) => p.id !== exceptId).map((p) => p.nickname)), value, makeId);
+  const timeText = (ms) => `${Math.floor(ms / 60000)}:${(ms % 60000 / 1000).toFixed(2).padStart(5, '0')}`;
+  const changed = () => notify();
+
+  // ───────────────────────────── 경주 ─────────────────────────────
+
+  function makeKart(owner, slot, bot) {
+    const s = -7 - Math.floor(slot / 2) * 6 - (slot % 2) * 2.5;
+    const lat = slot % 2 ? 3 : -3;
+    return {
+      id: owner.id, nickname: owner.nickname, bot, slot, ...poseAt(track(), s, lat), v: 0, slip: 0, flags: 0,
+      s, lat, budget: 1, movedAt: 0, fix: 0, hits: 0, item: null, itemAt: 0,
+      shieldUntil: 0, spinUntil: 0, immuneUntil: 0, boostUntil: 0,
+      lap: 0, lapAt: 0, bestLap: null, finishedAt: null, left: false,
+      skill: bot ? 26 + random() * 2.5 : 0, aim: lat, aimUntil: 0,
+    };
+  }
+
+  /** 순위대로: 완주한 순서 → 달린 거리 → 빠진 사람. */
+  function standing() {
+    return karts.slice().sort((a, b) => (a.left - b.left)
+      || ((a.finishedAt === null) - (b.finishedAt === null))
+      || (a.finishedAt !== null ? a.finishedAt - b.finishedAt : b.s - a.s));
+  }
+
+  function crossed(kart, at) {
+    const lap = Math.floor(kart.s / track().length);
+    if (lap <= kart.lap) return;
+    const took = at - kart.lapAt;
+    kart.lap = lap;
+    kart.lapAt = at;
+    if (kart.bestLap === null || took < kart.bestLap) kart.bestLap = took;
+    if (lap < LAPS || kart.finishedAt !== null) return;
+    kart.finishedAt = at;
+    kart.item = null;
+    const place = standing().indexOf(kart) + 1;
+    events.push({ k: 'finish', i: karts.indexOf(kart), n: place });
+    note(`${kart.nickname} ${place}위로 완주! (${timeText(at)})`);
+    if (!kart.bot) {
+      act(kart.nickname, `${place}위 완주 (${timeText(at)})`);
+      if (closeAt === null) closeAt = at + CLOSE_MS;
+    }
+    settleClose();
+    changed();
+  }
+
+  /** 달리는 사람이 남아 있지 않으면 잠깐 뒤에 결과로 넘어간다. */
+  function settleClose() {
+    if (phase !== 'playing') return;
+    const humans = karts.filter((k) => !k.bot && !k.left);
+    if (!humans.length) { finish(); return; }
+    if (humans.every((k) => k.finishedAt !== null)) closeAt = Math.min(closeAt === null ? Infinity : closeAt, clock + 2500);
+  }
+
+  function finish() {
+    if (phase !== 'playing') return;
+    stopTimer();
+    const order = standing().filter((k) => !k.left);
+    const ranking = order.map((k, index) => ({ id: k.id, nickname: k.nickname, bot: k.bot, rank: index + 1, time: k.finishedAt, bestLap: k.bestLap }));
+    const winner = ranking[0];
+    phase = 'result';
+    result = {
+      winners: winner && winner.time !== null ? [winner.nickname] : [],
+      ranking, trackName: track().name,
+      message: !ranking.some((r) => !r.bot) ? '함께하던 사람이 모두 빠져 경주를 마칩니다.'
+        : winner.time !== null ? `경주 끝! ${winner.nickname}${winner.bot ? '가' : '님이'} 1위로 들어왔습니다.` : '경주 끝! 완주한 사람이 없습니다.',
+    };
+    for (const p of players) p.ready = kartOf(p.id) ? !kartOf(p.id).left : p.ready;
+    note(result.message);
+    act('결과', result.message);
+    paused = false;
+    changed();
+  }
+
+  function hit(kart, by, what) {
+    if (kart.finishedAt !== null || kart.left || clock < kart.immuneUntil) return false;
+    const event = { i: karts.indexOf(kart), by, w: what };
+    if (clock < kart.shieldUntil) {
+      kart.shieldUntil = 0;
+      kart.immuneUntil = clock + 1000;
+      events.push({ k: 'block', ...event });
+    } else {
+      kart.spinUntil = clock + SPIN_MS;
+      kart.immuneUntil = clock + IMMUNE_MS;
+      kart.boostUntil = 0;
+      kart.hits += 1;
+      events.push({ k: 'hit', ...event });
+    }
+    return true;
+  }
+
+  /** 뒤처질수록 부스터·미사일, 앞설수록 바나나·방패가 잘 나온다. */
+  function drawItem(kart) {
+    const active = standing().filter((k) => !k.left);
+    const behind = active.length > 1 ? active.indexOf(kart) / (active.length - 1) : 0.5;
+    const weights = [1 + behind * 3, 3 - behind * 2, behind * 2.5, 2 - behind];
+    let pick = random() * weights.reduce((sum, w) => sum + w, 0);
+    for (let i = 0; i < ITEMS.length; i += 1) { pick -= weights[i]; if (pick < 0) return ITEMS[i]; }
+    return ITEMS[0];
+  }
+
+  /** 카트가 (x0, z0)에서 지금 자리까지 오는 동안 닿은 상자와 바나나. */
+  function touch(kart, x0, z0) {
+    if (kart.finishedAt !== null || kart.left) return;
+    const dx = kart.x - x0;
+    const dz = kart.z - z0;
+    const square = dx * dx + dz * dz;
+    const away = (x, z) => {
+      const t = square ? Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / square)) : 0;
+      return Math.hypot(x0 + dx * t - x, z0 + dz * t - z);
+    };
+    if (!kart.item) {
+      const index = track().boxes.findIndex(([x, z], i) => boxes[i] <= clock && away(x, z) < PICK_RADIUS);
+      if (index >= 0) {
+        boxes[index] = clock + BOX_RESPAWN_MS;
+        kart.item = drawItem(kart);
+        kart.itemAt = clock + 1200 + random() * 3500; // 컴퓨터가 쓰는 때
+        events.push({ k: 'pick', i: karts.indexOf(kart) });
+      }
+    }
+    const slipped = bananas.find((b) => (b.by !== kart.id || clock >= b.armedAt) && away(b.x, b.z) < BANANA_RADIUS);
+    if (slipped && hit(kart, kartIndex(slipped.by), 'banana')) bananas.splice(bananas.indexOf(slipped), 1);
+  }
+  const kartIndex = (id) => karts.findIndex((k) => k.id === id);
+
+  function fire(kart) {
+    const item = kart.item;
+    const i = karts.indexOf(kart);
+    kart.item = null;
+    if (item === 'boost') kart.boostUntil = clock + 2000;
+    if (item === 'shield') kart.shieldUntil = clock + SHIELD_MS;
+    if (item === 'banana') {
+      const back = poseAt(track(), kart.s - 3.5, kart.lat);
+      bananas.push({ id: nextId++, x: round(back.x), z: round(back.z), by: kart.id, armedAt: clock + 1200 });
+      if (bananas.length > BANANA_MAX) bananas.shift();
+    }
+    if (item === 'missile') {
+      const order = standing().filter((k) => !k.left && k.finishedAt === null);
+      const ahead = order[order.indexOf(kart) - 1];
+      missiles.push({ id: nextId++, s: kart.s + 3, lat: kart.lat, by: kart.id, target: ahead ? ahead.id : null, until: clock + MISSILE_MS });
+    }
+    events.push({ k: 'use', i, w: item });
+  }
+
+  function stepMissiles(dt) {
+    missiles = missiles.filter((m) => {
+      if (clock >= m.until) return false;
+      const target = m.target && kartOf(m.target);
+      const step = MISSILE_SPEED * dt;
+      if (target) m.lat += Math.max(-9 * dt, Math.min(9 * dt, target.lat - m.lat));
+      const from = m.s;
+      m.s += step;
+      const struck = karts.find((k) => {
+        if (k.id === m.by || k.left || k.finishedAt !== null || Math.abs(k.lat - m.lat) > 2.6) return false;
+        const d = gap(track(), k.s, from);
+        return d > -1.5 && d < step + 1.5;
+      });
+      if (!struck) return true;
+      hit(struck, kartIndex(m.by), 'missile');
+      return false;
+    });
+  }
+
+  function stepBot(kart, dt) {
+    const { x, z } = kart;
+    if (clock >= kart.aimUntil) { kart.aim = (random() * 2 - 1) * 5; kart.aimUntil = clock + 1800 + random() * 2500; }
+    // 앞쪽 길이 굽은 만큼 줄인다.
+    const here = poseAt(track(), kart.s, 0).a;
+    const bend = Math.abs(Math.atan2(Math.sin(poseAt(track(), kart.s + 14, 0).a - here), Math.cos(poseAt(track(), kart.s + 14, 0).a - here)));
+    // 앞선 사람과 너무 벌어지지 않게 조금 맞춰 준다.
+    const lead = karts.reduce((max, k) => (k.bot || k.left ? max : Math.max(max, k.s)), -Infinity);
+    const mercy = Number.isFinite(lead) ? Math.max(-0.1, Math.min(0.08, (lead - kart.s) / 900)) : 0;
+    let goal = kart.skill * (1 + mercy) * (1 - Math.min(0.3, bend * 0.3));
+    if (clock < kart.boostUntil) goal = 38;
+    if (clock < kart.spinUntil) goal = 3;
+    if (kart.finishedAt !== null) goal = kart.s > LAPS * track().length + 25 + kart.slot * 4 ? 0 : 14;
+    const rate = goal < kart.v ? 30 : 13;
+    kart.v += Math.max(-rate * dt, Math.min(rate * dt, goal - kart.v));
+    const drift = Math.max(-3 * dt, Math.min(3 * dt, kart.aim - kart.lat)) * Math.min(1, kart.v / 10);
+    kart.lat += drift;
+    // 안쪽으로 돌면 더 짧은 길이다: 중심선 거리로 바꾼다.
+    kart.s += kart.v * dt;
+    const pose = poseAt(track(), kart.s, kart.lat);
+    kart.x = pose.x; kart.z = pose.z;
+    kart.a = pose.a - (dt ? Math.atan2(drift / dt, Math.max(8, kart.v)) : 0);
+    kart.flags = clock < kart.boostUntil ? 1 : 0;
+    crossed(kart, clock);
+    touch(kart, x, z);
+    if (kart.item && clock >= kart.itemAt && kart.finishedAt === null) fire(kart);
+  }
+
+  // ───────────────────────────── 시계 ─────────────────────────────
+
+  function shouldPause() {
+    return pauseUsed < MAX_PAUSE_MS && karts.some((k) => {
+      const player = !k.bot && !k.left && k.finishedAt === null && find(k.id);
+      return player && player.connected && player.covered;
+    });
+  }
+
+  /** 가린 사람이 생기거나 모두 돌아왔는지 다시 본다. */
+  function syncPause() {
+    if (phase !== 'playing') return;
+    const want = shouldPause();
+    if (want === paused) return;
+    paused = want;
+    if (paused) act(karts.map((k) => find(k.id)).filter((p) => p && p.covered).map((p) => p.nickname).join(', '), '화면 가림 - 경주 멈춤');
+    else { hold = Math.max(hold, RESUME_MS); act('진행', '경주 다시 시작'); }
+  }
+
+  function tick() {
+    if (phase !== 'playing') return;
+    const at = now();
+    const ms = Math.max(0, Math.min(TICK_MS * 5, at - lastTickAt)); // 서버가 잠깐 멈췄어도 순간이동하지 않는다
+    lastTickAt = at;
+    if (paused) {
+      pauseUsed += ms;
+      syncPause();
+    } else if (hold > 0) {
+      hold = Math.max(0, hold - ms);
+    } else {
+      clock += ms;
+      const dt = ms / 1000;
+      for (const kart of karts) {
+        if (kart.bot) stepBot(kart, dt);
+        else touch(kart, kart.x, kart.z); // 서 있는 카트에 바나나가 놓이거나 상자가 다시 나타난 경우
+      }
+      stepMissiles(dt);
+      if (phase === 'playing' && ((closeAt !== null && clock >= closeAt) || clock >= MAX_RACE_MS)) finish();
+    }
+    onTick(snapshot());
+    events = [];
+  }
+
+  /** 매 틱 모두에게 보내는 움직임. 자리 번호는 상태의 karts와 같은 순서다. */
+  function snapshot() {
+    const order = standing();
+    return {
+      type: 'kartTick', n: raceNo, t: Math.round(clock), hold: Math.round(hold), paused,
+      left: closeAt === null ? null : Math.max(0, Math.round(closeAt - clock)),
+      // [x, z, 방향, 속도, 미끄러짐, 표시(1 부스터·2 드리프트·4 방패·8 미끄러지는 중), 바퀴, 순위, 아이템, 되돌림 번호, 맞은 횟수]
+      k: karts.map((k) => [round(k.x), round(k.z), round(k.a, 1000), round(k.v, 10), round(k.slip),
+        k.flags | (clock < k.shieldUntil ? 4 : 0) | (clock < k.spinUntil ? 8 : 0),
+        Math.max(0, Math.min(LAPS, k.lap)), order.indexOf(k) + 1, k.item, k.fix, k.hits]),
+      gone: boxes.reduce((list, until, i) => { if (until > clock) list.push(i); return list; }, []),
+      b: bananas.map((b) => [b.id, b.x, b.z]),
+      m: missiles.map((m) => { const p = poseAt(track(), m.s, m.lat); return [m.id, round(p.x), round(p.z), round(p.a, 1000)]; }),
+      e: events,
+    };
+  }
+
+  function stopTimer() { if (timer) clearInterval(timer); timer = null; }
+  function startTimer() {
+    stopTimer();
+    lastTickAt = now();
+    if (opts.manual) return; // 테스트에서 시계를 직접 돌린다
+    timer = setInterval(() => {
+      try { tick(); } catch (err) { logError(`[카트 레이싱 진행 처리 실패] ${err && err.stack ? err.stack : err}`); }
+    }, TICK_MS);
+    if (timer.unref) timer.unref();
+  }
+
+  // ───────────────────────────── 참가 ─────────────────────────────
+
+  function removeFromGame(player, why) {
+    const kart = kartOf(player.id);
+    if (phase !== 'playing' || !kart || kart.left) return;
+    kart.left = true;
+    note(`${player.nickname}님이 ${why} 경주에서 빠졌습니다.`);
+    act(player.nickname, `경주에서 빠짐 (${why})`);
+    settleClose();
+  }
+
+  const cancelDrop = (id) => { const drop = dropTimers.get(id); if (drop) clearTimeout(drop); dropTimers.delete(id); };
+
+  function removeSeat(player) {
+    cancelDrop(player.id);
+    const index = players.indexOf(player);
+    if (index >= 0) players.splice(index, 1);
+    if (!players.some((p) => p.connected)) resetRoom();
+  }
+
+  function resetRoom() {
+    stopTimer();
+    for (const drop of dropTimers.values()) clearTimeout(drop);
+    dropTimers.clear();
+    players.length = 0; history.length = 0; karts = []; boxes = []; bananas = []; missiles = []; events = [];
+    phase = 'lobby'; trackId = 'meadow'; botsOn = true; paused = false; hold = 0; clock = 0; closeAt = null; result = null;
+  }
+
+  function join({ nickname, token }) {
+    const clean = cleanNickname(nickname);
+    if (!clean) return { error: '닉네임을 입력해 주세요.' };
+    const restored = token ? players.find((p) => p.token === token) : null;
+    if (restored) {
+      cancelDrop(restored.id);
+      restored.connected = true;
+      restored.covered = false;
+      restored.nickname = uniqueNickname(clean, restored.id);
+      const kart = kartOf(restored.id);
+      if (kart) kart.nickname = restored.nickname;
+      act(restored.nickname, '재접속');
+      syncPause();
+      changed();
+      return { playerId: restored.id, token: restored.token, restored: true };
+    }
+    if (players.length >= ROOM_CAPACITY) return { error: `방이 가득 찼습니다. (최대 ${ROOM_CAPACITY}명)` };
+    const player = { id: makeId(), token: makeToken(), nickname: uniqueNickname(clean), connected: true, ready: false, covered: false };
+    players.push(player);
+    act(player.nickname, `입장${phase === 'playing' ? ' (진행 중 - 다음 경주부터)' : ''}`);
+    changed();
+    return { playerId: player.id, token: player.token, restored: false };
+  }
+
+  function disconnect(id) {
+    const player = find(id);
+    if (!player || !player.connected) return;
+    player.connected = false;
+    player.covered = false;
+    act(player.nickname, '연결 끊김');
+    if (!players.some((p) => p.connected)) { resetRoom(); changed(); return; }
+    const kart = kartOf(id);
+    if (inGame(id)) {
+      kart.v = 0;
+      note(`${player.nickname}님의 연결이 끊겼습니다. ${Math.max(1, Math.round(disconnectGraceMs / 1000))}초 안에 돌아오지 않으면 경주에서 빠집니다.`);
+    }
+    syncPause();
+    dropTimers.set(id, safeTimeout(() => {
+      dropTimers.delete(id);
+      const still = find(id);
+      if (!still || still.connected) return;
+      act(still.nickname, '자리 정리 (돌아오지 않음)');
+      removeFromGame(still, '돌아오지 않아');
+      removeSeat(still);
+      changed();
+    }, Math.max(0, disconnectGraceMs)));
+    changed();
+  }
+
+  function leave(id) {
+    const player = find(id);
+    if (!player) return;
+    act(player.nickname, '나감');
+    removeFromGame(player, '방을 나가');
+    removeSeat(player);
+    syncPause();
+    changed();
+  }
+
+  function setCovered(id, covered) {
+    const player = find(id);
+    if (!player) return;
+    player.covered = covered === true;
+    syncPause();
+    changed();
+  }
+
+  // ───────────────────────────── 조작 ─────────────────────────────
+
+  function rosterList() {
+    return players.map((p) => ({ id: p.id, nickname: p.nickname, connected: p.connected, chips: null, ready: !!p.ready, inRound: inGame(p.id) }));
+  }
+
+  function setReady(id, ready) {
+    if (inGame(id)) return '경주가 끝난 뒤에 준비할 수 있습니다.';
+    const player = find(id);
+    if (!player) return '참가자를 찾을 수 없습니다.';
+    player.ready = !!ready;
+    changed();
+    return null;
+  }
+
+  function setTrack(id, wanted) {
+    if (phase === 'playing') return '경주 중에는 트랙을 바꿀 수 없습니다.';
+    if (!Object.hasOwn(TRACKS, wanted)) return '없는 트랙입니다.';
+    if (trackId === wanted) return null;
+    trackId = wanted;
+    karts = []; // 지난 경주의 자리는 새 트랙에 맞지 않는다
+    act(find(id).nickname, `트랙 선택: ${track().name}`);
+    changed();
+    return null;
+  }
+
+  function setBots(id, on) {
+    if (phase === 'playing') return '경주 중에는 바꿀 수 없습니다.';
+    botsOn = on === true;
+    changed();
+    return null;
+  }
+
+  const readyPlayers = () => players.filter((p) => p.connected && p.ready);
+
+  function begin(id) {
+    const starter = find(id);
+    if (!starter || !starter.connected) return '방에 참가한 뒤 시작할 수 있습니다.';
+    if (phase === 'playing') return '이미 경주가 진행 중입니다.';
+    const going = readyPlayers();
+    if (going.length < MIN_PLAYERS) return '준비한 참가자가 없습니다. 준비를 눌러 주세요.';
+    if (going.length > MAX_PLAYERS) return `카트 레이싱은 ${MAX_PLAYERS}명까지 할 수 있습니다. 준비한 사람을 ${MAX_PLAYERS}명 이하로 맞춰 주세요.`;
+    // 출발 자리는 섞되, 컴퓨터를 앞줄에 세운다(사람이 제치며 달리게).
+    const humans = going.map((p) => ({ p, key: random() })).sort((a, b) => a.key - b.key).map((entry) => entry.p);
+    const bots = botsOn ? BOT_NAMES.slice(0, Math.max(0, FILL_TO - humans.length)).map((nickname, i) => ({ id: `bot-${i}`, nickname })) : [];
+    raceNo += 1;
+    karts = [...bots, ...humans].map((owner, slot) => makeKart(owner, slot, slot < bots.length));
+    clock = 0; hold = COUNTDOWN_MS; paused = false; pauseUsed = 0; closeAt = null; result = null;
+    boxes = track().boxes.map(() => 0); bananas = []; missiles = []; events = [];
+    phase = 'playing';
+    for (const p of players) p.ready = false;
+    note(`${track().name}에서 ${going.length}명이 출발합니다. (${going.map((p) => p.nickname).join(', ')})`);
+    act(starter.nickname, `경주 시작 (${track().name}, ${going.length}명: ${going.map((p) => p.nickname).join(', ')}${bots.length ? `, 컴퓨터 ${bots.length}대` : ''})`);
+    startTimer();
+    syncPause();
+    changed();
+    return null;
+  }
+
+  /** 내 카트의 새 위치. 말이 안 되는 위치면 받지 않고 되돌림 번호를 올린다(다음 틱에 화면이 제자리로 간다). */
+  function move(id, m) {
+    const kart = kartOf(id);
+    // 경주가 막 끝났거나 되돌리는 중에 늦게 도착한 위치는 조용히 버린다.
+    if (phase !== 'playing' || !kart || kart.left || m.fix !== kart.fix) return null;
+    const at = clockNow();
+    const passed = Math.max(0, at - kart.movedAt);
+    kart.movedAt = Math.max(kart.movedAt, at);
+    const cap = MAX_SPEED * BUDGET_MS / 1000;
+    kart.budget = Math.min(cap, kart.budget + passed / 1000 * MAX_SPEED * (clock < kart.spinUntil ? 0.35 : 1));
+    const distance = Math.hypot(m.x - kart.x, m.z - kart.z);
+    const spot = distance <= kart.budget ? locate(track(), m.x, m.z, kart.s) : null;
+    if (!spot || spot.distance > LIMIT + 1) {
+      kart.fix += 1;
+      kart.v = 0;
+      return null;
+    }
+    kart.budget = Math.max(0, kart.budget - distance);
+    const { x, z } = kart;
+    kart.s += gap(track(), spot.s, kart.s);
+    kart.lat = spot.lat;
+    kart.x = m.x; kart.z = m.z; kart.a = m.a; kart.v = m.v; kart.slip = m.slip; kart.flags = m.flags & 3;
+    crossed(kart, at);
+    if (phase === 'playing') touch(kart, x, z);
+    return null;
+  }
+
+  function use(id) {
+    const kart = kartOf(id);
+    // 아이템 버튼은 연타하기 쉽다. 쓸 수 없는 때는 오류 창을 띄우지 않고 넘어간다.
+    if (!running() || !kart || kart.left || !kart.item || kart.finishedAt !== null || clock < kart.spinUntil) return null;
+    fire(kart);
+    return null;
+  }
+
+  // ───────────────────────────── 상태 ─────────────────────────────
+
+  function stateFor(id) {
+    const me = find(id);
+    const readyCount = readyPlayers().length;
+    const t = track();
+    return {
+      type: 'kartState',
+      phase,
+      serverTime: now(),
+      raceNo,
+      laps: LAPS,
+      trackId,
+      tracks: Object.values(TRACKS).map(({ id: key, name, level }) => ({ id: key, name, level })),
+      track: { points: t.points, boxes: t.boxes, half: HALF, shoulder: SHOULDER },
+      bots: botsOn,
+      karts: karts.map((k) => ({ id: k.id, nickname: k.nickname, bot: k.bot, left: k.left, finished: k.finishedAt })),
+      now: phase === 'lobby' ? null : { ...snapshot(), e: [] },
+      minPlayers: MIN_PLAYERS,
+      maxPlayers: MAX_PLAYERS,
+      readyCount,
+      canStart: !!me && phase !== 'playing' && readyCount >= MIN_PLAYERS && readyCount <= MAX_PLAYERS,
+      result,
+      history: history.slice(-12),
+      you: me ? { id: me.id, ready: me.ready, inGame: inGame(me.id) } : null,
+      players: players.filter((p) => p.connected || inGame(p.id)).map((p) => ({
+        id: p.id, nickname: p.nickname, connected: p.connected, ready: p.ready, inGame: inGame(p.id),
+      })),
+    };
+  }
+
+  function dispose() {
+    stopTimer();
+    for (const drop of dropTimers.values()) clearTimeout(drop);
+    dropTimers.clear();
+  }
+
+  return {
+    join, disconnect, leave, setCovered, setReady, setTrack, setBots, begin, move, use, rosterList, stateFor, dispose,
+    _debug: () => ({ players, karts, phase, clock, hold, paused, closeAt, bananas, missiles, boxes, tick, fire, track: track() }), // 테스트용
+    status: () => ({ phase, playerCount: players.filter((p) => p.connected).length }),
+  };
+}
+
+module.exports = { createKartRoom, MIN_PLAYERS, MAX_PLAYERS, LAPS };

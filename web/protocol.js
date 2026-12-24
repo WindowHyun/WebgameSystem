@@ -111,6 +111,15 @@ const CARD_GAME_MESSAGES = {
     spin: () => null,
     pull: () => null,
   },
+  // 카트 레이싱: 트랙·컴퓨터 카트 고르기, 내 카트의 위치(1초에 9번쯤), 아이템 쓰기. 갈 수 있는 위치인지는 방이 본다.
+  kart: {
+    ...CARD_COMMON,
+    track: (m) => (str(m.track, LIMITS.id) ? null : 'track'),
+    bots: (m) => (typeof m.on === 'boolean' ? null : 'on'),
+    move: (m) => ([m.x, m.z, m.a, m.v, m.slip].every((v) => Number.isFinite(v) && Math.abs(v) < 10000)
+      && Number.isInteger(m.flags) && m.flags >= 0 && m.flags < 16 && Number.isInteger(m.fix) ? null : 'x/z/a/v/slip/flags/fix'),
+    use: () => null,
+  },
   // 뱅!: 카드 쓰기(대상, 강탈·캣 벌루는 가져올 곳)·대응(null이면 맞는다)·고르기·차례 끝내기·버리기·회복(2장).
   // 쓸 수 있는 카드와 대상인지는 방이 본다.
   bang: {

@@ -226,6 +226,8 @@
 
   window.addEventListener('pointerdown', function (event) {
     if (event.pointerType !== 'touch') return;
+    // 핸들과 드리프트를 같이 누르고 있는 게임 조작 버튼(카트 레이싱)은 보스 키로 세지 않는다.
+    if (event.target && event.target.closest && event.target.closest('[data-game-pad]')) return;
     // 닿아 있던 손가락이 없을 때 닿은 첫 손가락이다. 앞에서 뗀 것을 놓쳤더라도 여기서 새로 센다.
     if (event.isPrimary) resetFingers();
     if (fingers[event.pointerId]) return;

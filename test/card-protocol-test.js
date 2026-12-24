@@ -3,7 +3,7 @@
 /**
  * 카드 게임 요청 형식 검사(web/protocol.js의 validateCardGameMessage).
  *
- *   - 화면(public/poker.js·blackjack.js·holdem.js·mind.js·galpang.js·yacht.js·clue.js·penguin.js·roulette.js)이 실제로 보내는 요청은 모두 통과한다.
+ *   - 화면(public/poker.js·blackjack.js·holdem.js·mind.js·galpang.js·yacht.js·clue.js·penguin.js·roulette.js·kart.js)이 실제로 보내는 요청은 모두 통과한다.
  *     여기서 막히면 그 버튼이 통째로 안 먹는다.
  *   - 형식이 틀린 요청(모르는 type, 문자열 불리언, 객체 ID, 너무 긴 이름 등)은 방에 닿기 전에 거절한다.
  *   - 게임마다 자기 요청만 받는다(포커에 hit, 블랙잭에 starVote 등은 거절).
@@ -98,6 +98,13 @@ const SENT = {
     { type: 'spin' },
     { type: 'pull' },
   ],
+  kart: [
+    ...COMMON,
+    { type: 'track', track: 'meadow' },
+    { type: 'bots', on: false },
+    { type: 'move', x: 1.25, z: -40, a: 3.1, v: 30, slip: 0.5, flags: 3, fix: 0 },
+    { type: 'use' },
+  ],
   bang: [
     ...COMMON,
     { type: 'play', card: 'c1' },
@@ -178,6 +185,10 @@ const BAD = [
   ['야추다이스 칸 이름이 빈 문자열', 'yacht', { type: 'score', category: '' }],
   ['야추다이스 칸 이름이 너무 김', 'yacht', { type: 'score', category: 'x'.repeat(65) }],
   ['포커에 야추다이스 요청', 'poker', { type: 'roll' }],
+  ['카트 위치가 문자열', 'kart', { type: 'move', x: '1', z: 0, a: 0, v: 0, slip: 0, flags: 0, fix: 0 }],
+  ['카트 위치가 null(NaN)', 'kart', { type: 'move', x: null, z: 0, a: 0, v: 0, slip: 0, flags: 0, fix: 0 }],
+  ['카트 위치가 터무니없이 멈', 'kart', { type: 'move', x: 1e9, z: 0, a: 0, v: 0, slip: 0, flags: 0, fix: 0 }],
+  ['카트 트랙이 객체', 'kart', { type: 'track', track: { $ne: null } }],
   ['뱅에 카드 없이 쓰기', 'bang', { type: 'play' }],
   ['뱅 대상이 객체', 'bang', { type: 'play', card: 'c1', target: { $ne: null } }],
   ['뱅 대응에 카드 항목 없음', 'bang', { type: 'respond' }],
@@ -238,8 +249,9 @@ for (const game of Object.keys(CARD_GAME_MESSAGES)) {
   const { createClueRoom } = require('../web/clue-room');
   const { createPenguinRoom } = require('../web/penguin-room');
   const { createRouletteRoom } = require('../web/roulette-room');
+  const { createKartRoom } = require('../web/kart-room');
   const { createBangRoom } = require('../web/bang-room');
-  for (const [game, create] of [['poker', createPokerRoom], ['blackjack', createBlackjackRoom], ['holdem', createHoldemRoom], ['mind', createMindRoom], ['galpang', createGalpangRoom], ['yacht', createYachtRoom], ['clue', createClueRoom], ['penguin', createPenguinRoom], ['roulette', createRouletteRoom], ['bang', createBangRoom]]) {
+  for (const [game, create] of [['poker', createPokerRoom], ['blackjack', createBlackjackRoom], ['holdem', createHoldemRoom], ['mind', createMindRoom], ['galpang', createGalpangRoom], ['yacht', createYachtRoom], ['clue', createClueRoom], ['penguin', createPenguinRoom], ['roulette', createRouletteRoom], ['bang', createBangRoom], ['kart', createKartRoom]]) {
     const room = create({ onChange() {}, onAction() {} });
     try {
       const joined = room.join({ nickname: '가'.repeat(30) });
