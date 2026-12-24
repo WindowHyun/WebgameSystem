@@ -1,0 +1,95 @@
+/* 카트 레이싱 - 포커 화면(poker.css, common.css)의 틀 위에 3D 경주 화면과 계기판을 얹는다. */
+.kart-page #table{gap:0}
+#stage{position:relative;width:100%;height:max(300px,calc(100svh - 430px));overflow:hidden;border-radius:8px;background:#9fd3ee;user-select:none;-webkit-user-select:none}
+#scene{display:block;width:100%;height:100%}
+body[data-phase=playing] #stage{height:max(320px,calc(100svh - 190px))}
+body[data-phase=playing] .lobby-only{display:none}
+body[data-racing="1"] #action-help,body[data-racing="1"] #history{display:none}
+
+#hud{position:absolute;inset:0;color:#fff;pointer-events:none;font-variant-numeric:tabular-nums}
+#hud>*{position:absolute}
+.hud-rank{left:16px;top:10px;display:flex;align-items:baseline;gap:6px;text-shadow:0 2px 6px #0009}
+.hud-rank strong{font-size:58px;line-height:1;font-style:italic}
+.hud-rank span{font-size:18px;font-weight:700}
+.hud-lap{right:16px;top:12px;padding:7px 12px;border-radius:8px;background:#101820b8;text-align:right}
+.hud-lap b,.hud-lap span{display:block}
+.hud-lap b{font-size:15px}
+.hud-lap span{font-size:20px;font-weight:700}
+.hud-item{left:50%;top:12px;width:84px;height:84px;margin-left:-42px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:3px solid #ffffff80;border-radius:16px;background:#101820a6}
+.hud-item i{font-size:36px;font-style:normal;line-height:1.1}
+.hud-item small{font-size:11px;font-weight:700}
+.hud-item.full{border-color:#ffd23f;background:#101820d0}
+.hud-speed{right:16px;bottom:12px;width:132px;padding:8px 12px;border-radius:8px;background:#101820b8;text-align:right}
+.hud-speed strong{font-size:34px;line-height:1}
+.hud-speed small{margin-left:4px;font-size:12px}
+.charge{display:block;height:7px;margin-top:6px;overflow:hidden;border-radius:4px;background:#ffffff33}
+.charge i{display:block;width:0;height:100%;background:#58c7ff}
+.charge i.two{background:#ff9d2e}
+#minimap{left:14px;bottom:12px;width:130px;height:130px}
+#order{left:16px;top:78px;margin:0;padding:0;list-style:none;font-size:12px;font-weight:700;text-shadow:0 1px 3px #000c}
+#order li{display:flex;align-items:center;gap:6px;max-width:170px;margin-bottom:3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#order li.me{color:#ffe27a}
+#order li i{flex:none;width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 1px #0006}
+.dot-0{background:#e5383b}.dot-1{background:#2f7ff0}.dot-2{background:#f7b32b}.dot-3{background:#2dbf6c}.dot-4{background:#a259e6}.dot-5{background:#ff7bb0}
+
+#count{position:absolute;left:0;right:0;top:30%;color:#fff;font-size:110px;font-weight:700;font-style:italic;line-height:1;text-align:center;text-shadow:0 6px 20px #0009;pointer-events:none}
+#count.small{font-size:34px;font-style:normal}
+#banner{position:absolute;left:50%;top:112px;transform:translateX(-50%);width:max-content;max-width:90%;padding:8px 18px;border-radius:20px;background:#fff8e6;color:#3f2e00;font-size:15px;font-weight:700;text-align:center;pointer-events:none}
+#banner.warn{background:#d72c0d;color:#fff}
+#feed{position:absolute;right:16px;top:84px;color:#fff;font-size:12px;font-weight:700;text-align:right;pointer-events:none}
+#feed div{margin-bottom:4px;padding:4px 9px;border-radius:12px;background:#101820a6}
+
+#pad{position:absolute;inset:auto 0 0;display:flex;justify-content:space-between;align-items:flex-end;padding:0 max(12px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));pointer-events:none;touch-action:none}
+.pad-side{display:flex;align-items:flex-end;gap:10px;pointer-events:auto;touch-action:none}
+#pad button{width:72px;height:72px;min-height:0;padding:0;border:2px solid #ffffff80;border-radius:50%;background:#101820a6;color:#fff;font-size:13px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#pad .pad-side:first-child button{font-size:24px}
+#pad .pad-side:last-child{position:relative}
+#pad button.pad-small{position:absolute;right:0;bottom:84px;width:54px;height:54px;margin-right:9px;font-size:12px}
+#pad button.pad-item.full{border-color:#ffd23f;background:#a35b00}
+#pad button.down{background:#1264a3}
+
+.kart-setup{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:12px}
+#tracks{display:flex;flex-wrap:wrap;gap:8px}
+#tracks button{min-height:44px;border-color:#d8d8da;background:#fff;color:#1d1c1d}
+#tracks button small{margin-left:6px;color:#616061;font-weight:400}
+#tracks button[aria-pressed=true]{border-color:#1264a3;background:#e8f5fa;color:#0b4a7a;box-shadow:inset 0 0 0 1px #1264a3}
+.bots{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;cursor:pointer}
+.bots input{width:20px;height:20px;margin:0}
+.kart-help{display:flex;align-items:center;gap:12px;margin-top:10px;color:#616061;font-size:13px}
+.kart-help .keys b{margin-left:8px;padding:2px 7px;border:1px solid #d8d8da;border-radius:4px;background:#f8f8f8;color:#1d1c1d;font-size:12px}
+.kart-help .keys b:first-child{margin-left:0}
+.kart-help button{flex:none;min-height:34px;margin-left:auto;padding:0 10px;font-size:12px}
+.touch-keys{display:none}
+@media(hover:none){.keys{display:none}.touch-keys{display:inline}}
+.kart-page .rules{max-width:none;margin:12px 0 0;background:#f8f8f8;color:#1d1c1d}
+.kart-page .rules>b{color:#1d1c1d}
+.kart-page .rules li b{color:#1264a3}
+.kart-result{margin-bottom:12px;padding:12px 16px;border-radius:8px;background:#fff8e6;color:#3f2e00;font-size:14px}
+.kart-result>b{font-size:16px}
+.kart-result table{width:100%;max-width:560px;margin-top:6px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.kart-result th,.kart-result td{padding:4px 8px 4px 0;text-align:left}
+.kart-result th{font-size:12px;font-weight:400}
+.kart-result tr.me{font-weight:700}
+
+@media(max-width:760px){
+  #stage{height:max(230px,38svh)}
+  /* 달리는 동안에는 화면 전체를 쓴다. 왼쪽 위 나가기 버튼이 있는 줄은 남긴다. */
+  body[data-racing="1"] #stage{position:fixed;inset:54px 0 0;z-index:8;height:auto;border-radius:0}
+  .hud-rank{left:12px;top:6px}.hud-rank strong{font-size:44px}.hud-rank span{font-size:14px}
+  .hud-lap{right:10px;top:8px;padding:5px 9px}.hud-lap b{font-size:12px}.hud-lap span{font-size:15px}
+  .hud-item{top:8px;width:68px;height:68px;margin-left:-34px}.hud-item i{font-size:28px}.hud-item small{font-size:10px}
+  #order{top:58px;left:12px}
+  #feed{top:64px;right:10px}
+  #minimap{left:auto;right:6px;bottom:auto;top:128px;width:92px;height:92px}
+  #banner{top:88px;font-size:13px}
+  #count{font-size:84px}
+  .hud-speed{left:12px;right:auto;bottom:104px;width:104px;padding:5px 9px}.hud-speed strong{font-size:24px}
+  #tracks{width:100%}#tracks button{flex:1;padding:0 6px;font-size:13px}#tracks button small{display:block;margin:0}
+}
+/* 폰을 눕혔을 때: 폭이 넓어 넓은 화면 배치가 되지만 높이가 낮다. */
+@media(max-height:500px) and (hover:none){
+  body[data-racing="1"] #stage{position:fixed;inset:0;z-index:8;height:auto;border-radius:0}
+  .hud-rank strong{font-size:40px}#order{display:none}
+  #minimap{left:12px;top:60px;bottom:auto;width:90px;height:90px}
+  .hud-speed{left:50%;right:auto;bottom:10px;margin-left:-58px;width:116px}
+}

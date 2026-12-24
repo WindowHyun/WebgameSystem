@@ -24,6 +24,7 @@ const { createYachtRoom } = require('./yacht-room');
 const { createClueRoom } = require('./clue-room');
 const { createPenguinRoom } = require('./penguin-room');
 const { createRouletteRoom } = require('./roulette-room');
+const { createKartRoom } = require('./kart-room');
 const { createBangRoom } = require('./bang-room');
 const { isAllowedOrigin } = require('./origin');
 const { validateClientMessage, validateCardGameMessage } = require('./protocol');
@@ -108,6 +109,15 @@ const CARD_GAME_ACTIONS = {
     start: (room, id) => room.begin(id),
     spin: (room, id) => room.spin(id),
     pull: (room, id) => room.pull(id),
+  },
+  // 칩이 없는 실시간 경주. 화면이 자기 카트의 위치를 보내고, 서버가 확인한 뒤 순위·아이템을 정한다.
+  kart: {
+    ready: (room, id, m) => room.setReady(id, m.ready),
+    start: (room, id) => room.begin(id),
+    track: (room, id, m) => room.setTrack(id, m.track),
+    bots: (room, id, m) => room.setBots(id, m.on),
+    move: (room, id, m) => room.move(id, m),
+    use: (room, id) => room.use(id),
   },
   // 칩이 없는 뱅!. 덱·손패·역할은 서버만 알고, 화면은 낼 카드와 대상·선택만 보낸다.
   bang: {
@@ -209,6 +219,7 @@ function createGameServer(options) {
     yacht: { label: '야추다이스', logLabel: '야추다이스', portalLabel: '야추다이스', create: createYachtRoom, actions: CARD_GAME_ACTIONS.yacht, clients: new Set(), room: null },
     penguin: { label: '펭귄 얼음 깨기', logLabel: '펭귄', portalLabel: '펭귄 얼음 깨기', create: createPenguinRoom, actions: CARD_GAME_ACTIONS.penguin, clients: new Set(), room: null },
     roulette: { label: '러시안룰렛', logLabel: '룰렛', portalLabel: '러시안룰렛', create: createRouletteRoom, actions: CARD_GAME_ACTIONS.roulette, clients: new Set(), room: null },
+    kart: { label: '카트 레이싱', logLabel: '카트', portalLabel: '카트 레이싱', create: createKartRoom, actions: CARD_GAME_ACTIONS.kart, clients: new Set(), room: null },
     clue: { label: '클루', logLabel: '클루', portalLabel: '클루', create: createClueRoom, actions: CARD_GAME_ACTIONS.clue, clients: new Set(), room: null },
     bang: { label: '뱅!', logLabel: '뱅', portalLabel: '뱅!', create: createBangRoom, actions: CARD_GAME_ACTIONS.bang, clients: new Set(), room: null },
   };
@@ -286,6 +297,15 @@ function createGameServer(options) {
     broadcastPortal();
   }
 
+  /** 실시간 게임의 움직임. 모두에게 같은 내용이라 한 번만 글로 바꾼다. */
+  function broadcastTick(game, payload) {
+    const json = JSON.stringify(payload);
+    for (const { ws, playerId } of game.clients) {
+      if (!playerId || ws.readyState !== ws.OPEN) continue;
+      try { ws.send(json); } catch (err) { warn(`[전송 실패] ${err.message}`); }
+    }
+  }
+
   /** 포털에 보여 줄 게임별 인원·상태. 방이 아직 다 만들어지기 전이면 null. */
   function portalPayload() {
     if (!room || cardGames().some((game) => !game.room)) return null;
@@ -338,7 +358,7 @@ function createGameServer(options) {
       games.push({ key, label: game.portalLabel, phase: info.phase, chips: typeof game.room.grant === 'function', running: running(info.phase), players: game.room.rosterList() });
     }
     // 포털 목록과 같은 순서로 보여 준다(CARD_GAMES 정의 순서와 달랐다).
-    const ORDER = ['liar', 'poker', 'blackjack', 'holdem', 'mind', 'galpang', 'clue', 'bang', 'yacht', 'penguin', 'roulette'];
+    const ORDER = ['liar', 'poker', 'blackjack', 'holdem', 'mind', 'galpang', 'clue', 'bang', 'yacht', 'penguin', 'roulette', 'kart'];
     const rank = (key) => { const i = ORDER.indexOf(key); return i < 0 ? ORDER.length : i; };
     games.sort((a, b) => rank(a.key) - rank(b.key));
     return { games, portal: portalClients.size, serverTime: Date.now() };
@@ -797,6 +817,8 @@ function createGameServer(options) {
       });
       for (const [key, game] of Object.entries(CARD_GAMES)) {
         const roomOptions = { onChange: (id) => broadcastCardGame(game, id), onAction: actionLogger(game.logLabel) };
+        // 카트 레이싱: 1초에 10번 모두에게 같은 움직임을 보낸다. 상태 방송과 달리 포털·개인별 거르기가 필요 없다.
+        if (key === 'kart') roomOptions.onTick = (payload) => broadcastTick(game, payload);
         // 테스트에서만: 갈팡질팡의 판을 고정한다(정답을 맞히는 경로를 보려면 정답을 알아야 한다). 실제 서버는 주지 않는다.
         if (key === 'galpang' && opts.galpangSeed !== undefined) roomOptions.seed = opts.galpangSeed;
         // 테스트에서만: 끊긴 참가자를 투표 인원으로 기다리는 시간(기본 30초)을 줄인다.
