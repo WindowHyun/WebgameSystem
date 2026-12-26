@@ -14,6 +14,7 @@ const PAD_BOOST = 0.8;
 const SNAP_BOOST = 0.5;
 const SNAP_REST = 1.2;           // 순간 부스터를 다시 얻기까지(짧은 드리프트를 연타해도 끊이지 않게 되지는 않는다)
 const GAUGE_RATE = 0.65;         // 1초 동안 크게 미끄러지면 차는 양
+const GRIP = 13;                 // 몸이 머리를 따라가는 빠르기. 클수록 핸들에 바로 반응한다
 const KART_WIDTH = 1.6;
 const KART_LENGTH = 2.4;
 
@@ -23,12 +24,18 @@ export const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to 
 /** 출발까지 남은 시간(ms)이 이 안일 때 가속을 눌러 출발까지 누르고 있으면 출발 부스터. 화면에 "2"가 떠 있는 동안이다. */
 export const startWindow = (left) => left >= 900 && left <= 2100;
 
+/** 핸들만 끝까지 꺾었을 때 도는 빠르기(라디안/초). 빠를수록 덜 꺾인다. */
+export const gripTurn = (v) => 1.8 * clamp(v / 9, -1, 1) * (1 - 0.45 * Math.min(1.15, (v / TOP) ** 2));
+/** 핸들을 계속 꺾고 있으면(held, 한쪽 끝까지 오래면 ±1) 바퀴가 끌려 느려지는 비율. 잠깐 꺾는 차선 바꾸기는 느려지지 않는다. */
+const scrub = (held) => 0.36 * clamp((Math.abs(held) - 0.5) / 0.5, 0, 1);
+
 export function createDriver() {
   return {
     x: 0, z: 0, v: 0, a: 0, m: 0,
     st: 0,                 // 핸들(-1~1). 키를 눌러도 조금 늦게 따라온다
+    held: 0,               // 핸들을 한쪽으로 얼마나 오래 꺾고 있었나(-1~1). 좌우로 번갈아 치면 0 근처다
     kx: 0, kz: 0,          // 부딪혀 밀려나는 속도
-    grip: 9, drift: 0, driftFor: 0, peak: 0, rest: 0, gauge: 0,
+    grip: GRIP, drift: 0, driftFor: 0, peak: 0, rest: 0, gauge: 0,
     snap: 0, snapRest: 0,  // 남은 순간 부스터 기회(초), 다시 얻기까지(초)
     boost: 0, top: BOOST_TOP, spin: 0, wrong: 0, auto: false, hint: null, off: false,
   };
@@ -101,7 +108,8 @@ export function drive(me, keys, track, dt) {
     steer = clamp(turnTo(me.a, Math.atan2(ahead.x - me.x, ahead.z - me.z)) * 2.5, -1, 1);
     gas = false; brake = false; wantDrift = false;
   }
-  me.st += (steer - me.st) * Math.min(1, dt * 11);
+  me.st += (steer - me.st) * Math.min(1, dt * 18);
+  me.held += ((me.drift || me.spin > 0 ? 0 : me.st) - me.held) * Math.min(1, dt * 2);
   for (const key of ['boost', 'spin', 'snap', 'snapRest', 'rest']) me[key] = Math.max(0, me[key] - dt);
   me.off = Math.abs(spot.lat) > track.half + 0.6;
   let slip = turnTo(me.m, me.a);
@@ -113,7 +121,7 @@ export function drive(me, keys, track, dt) {
   }
 
   // 속도: 많이 미끄러질수록 조금 느려진다
-  const top = me.boost > 0 ? me.top : me.off ? TOP * 0.55 : TOP * (1 - Math.min(0.1, Math.abs(slip) * 0.11));
+  const top = (me.boost > 0 ? me.top : me.off ? TOP * 0.55 : TOP * (1 - Math.min(0.1, Math.abs(slip) * 0.11))) * (1 - scrub(me.held));
   if (me.spin > 0) me.v *= Math.exp(-3.2 * dt);
   else if (brake) me.v = Math.max(-9, me.v - (me.v > 0 ? 36 : 12) * dt);
   else if (me.v > top) me.v = Math.max(top, me.v - 18 * dt);
@@ -135,9 +143,9 @@ export function drive(me, keys, track, dt) {
     me.a += me.drift * (1.05 + (lean > 0 ? 1.4 : 2.2) * lean + (me.driftFor < 0.13 ? 2.6 : 0)) * dt;
     me.grip = 2.5;
   } else {
-    // 빠를수록 덜 꺾인다: 급한 굽이는 속도를 줄이거나 드리프트로 돈다
-    me.a += (me.spin > 0 ? 0 : me.st * 1.6 * clamp(me.v / 9, -1, 1) * (1 - 0.72 * Math.min(1.15, (me.v / TOP) ** 2))) * dt;
-    me.grip = Math.min(9, me.grip + 9 * dt);
+    // 좌우로는 재빨리 움직이되, 굽이를 핸들만으로 길게 돌면 느려진다: 급한 굽이는 드리프트가 빠르다
+    if (me.spin <= 0) me.a += me.st * gripTurn(me.v) * dt;
+    me.grip = Math.min(GRIP, me.grip + 14 * dt);
   }
   me.m += turnTo(me.m, me.a) * Math.min(1, me.grip * dt);
   slip = turnTo(me.m, me.a);
