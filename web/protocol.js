@@ -117,8 +117,12 @@ const CARD_GAME_MESSAGES = {
     track: (m) => (str(m.track, LIMITS.id) ? null : 'track'),
     bots: (m) => (typeof m.on === 'boolean' ? null : 'on'),
     move: (m) => ([m.x, m.z, m.a, m.v, m.slip].every((v) => Number.isFinite(v) && Math.abs(v) < 10000)
-      && Number.isInteger(m.flags) && m.flags >= 0 && m.flags < 16 && Number.isInteger(m.fix) ? null : 'x/z/a/v/slip/flags/fix'),
+      && Number.isInteger(m.flags) && m.flags >= 0 && m.flags < 16 && Number.isInteger(m.fix)
+      && (m.t === undefined || Number.isFinite(m.t))
+      && (m.bump === undefined || (Array.isArray(m.bump) && m.bump.length === 3 && Number.isInteger(m.bump[0]) && m.bump[0] >= 0 && m.bump[0] < 16
+        && m.bump.slice(1).every((v) => Number.isFinite(v) && Math.abs(v) < 100))) ? null : 'x/z/a/v/slip/flags/fix/t/bump'),
     use: () => null,
+    swap: () => null,
     nitro: () => null,
     look: (m) => (Number.isInteger(m.look) && m.look >= 0 && m.look < 100 ? null : 'look'),
   },

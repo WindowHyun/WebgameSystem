@@ -118,6 +118,7 @@ const CARD_GAME_ACTIONS = {
     bots: (room, id, m) => room.setBots(id, m.on),
     move: (room, id, m) => room.move(id, m),
     use: (room, id) => room.use(id),
+    swap: (room, id) => room.swap(id),
     nitro: (room, id) => room.nitro(id),
     look: (room, id, m) => room.setLook(id, m.look),
   },
