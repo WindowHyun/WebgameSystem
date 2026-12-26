@@ -16,7 +16,12 @@ if (!nickname) location.href = '/';
 
 const $ = (id) => document.getElementById(id);
 const escapeHtml = (value) => { const el = document.createElement('div'); el.textContent = value; return el.innerHTML; };
-const touchOnly = window.matchMedia('(hover: none)').matches;
+// 터치로 운전하나(화면 버튼 + 자동 가속). (hover: none) 하나만 보면 안 된다: 갤럭시 폰은 S펜·에어 뷰
+// 때문에 "hover가 된다"고 답해 패드가 사라지고 차가 서 있었다. 폰·태블릿 UA, 굵은 포인터, 실제로
+// 손가락이 닿은 것까지 보고, 운전 키를 누르면 키보드 운전으로 돌아간다(터치 화면 노트북).
+let touchOnly = window.matchMedia('(hover: none)').matches || window.matchMedia('(pointer: coarse)').matches
+  || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+window.addEventListener('pointerdown', (event) => { if (event.pointerType === 'touch') touchOnly = true; }, true);
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // 고를 수 있는 캐릭터. 개수는 서버(web/kart-room.js의 LOOKS)와 같아야 한다.
@@ -1356,6 +1361,7 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') { closeStartConfirm(); $('rules').classList.add('hidden'); return; }
   const key = KEYS[event.code];
   if (!key || !racing() || event.metaKey || event.altKey) return;
+  if (/^(Arrow|Key[WASD]$)/.test(event.code)) touchOnly = false;
   event.preventDefault(); // Ctrl을 아이템 키로 누르고 있어도 W·A·S·D로 계속 달린다(저장·즐겨찾기 창도 뜨지 않는다)
   if (event.code.startsWith('Key') ? event.ctrlKey : key === 'item' && event.ctrlKey && wasd.size > 0) warnCtrl();
   if ('WASD'.includes(event.code.slice(3)) && event.code.startsWith('Key')) wasd.add(event.code);

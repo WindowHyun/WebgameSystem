@@ -168,11 +168,22 @@ body[data-phase=playing]:not([data-racing="1"]) .hud-gauge,body[data-phase=playi
   .rules-card #item-guide{grid-template-columns:1fr}
 }
 /* 폰을 눕혔을 때 */
-@media(max-height:500px) and (hover:none){
+@media(max-height:500px) and (hover:none),(max-height:500px) and (pointer:coarse){
   .hud-rank strong{font-size:44px}#order{display:none}
   #minimap{width:96px;height:96px}
   .hud-gauge{left:50%;bottom:6px;width:150px}.speed strong{font-size:36px}
   body[data-racing="1"] .tools{top:70px;bottom:auto}
   #feed{bottom:110px}
+}
+/* 눕힌 폰의 대기 화면: 낮은 화면에 다 들어가게 줄이고, 도구 버튼은 위에 한 줄로 둔다(준비 버튼을 덮지 않게) */
+@media(max-height:500px){
+  body:not([data-phase=playing]) .lobby{right:8px;bottom:8px;left:8px;max-height:calc(100% - 52px);overflow:auto;flex-direction:row;flex-wrap:wrap;justify-content:center;gap:5px;padding:6px 8px}
+  body:not([data-phase=playing]) .lobby h2,body:not([data-phase=playing]) .lobby-note{display:none}
+  body:not([data-phase=playing]) #tracks button{width:auto;min-height:40px}
+  body:not([data-phase=playing]) #looks{flex-wrap:nowrap;max-width:none}
+  body:not([data-phase=playing]) #looks button{width:40px;height:40px;min-height:0}
+  body:not([data-phase=playing]) .lobby-go{position:sticky;bottom:0;flex-direction:row;width:100%}
+  body:not([data-phase=playing]) .lobby-go button{flex:1;min-height:36px}
+  body:not([data-phase=playing]) .tools{top:6px;right:8px}
 }
 @media(prefers-reduced-motion:reduce){#count,.slot.full svg,#alert{animation:none}}
