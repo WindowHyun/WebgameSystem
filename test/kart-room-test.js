@@ -176,11 +176,13 @@ for (const id of Object.keys(TRACKS)) {
   t.step(20);
   check('방패는 한 번 막아 준다', t.kart(a).hits === before + 1 && t.ticks.some((k) => k.e.some((e) => e.k === 'block')));
   t.step(50);
-  t.kart(b).items = ['bomb', 'boost'];
+  t.kart(b).items = ['boost', 'bomb'];
+  t.room.swap(b);
+  check('두 아이템의 순서를 바꿀 수 있다', t.kart(b).items.join() === 'bomb,boost');
   t.room.use(b);
   check('아이템은 두 개까지 들고 먼저 얻은 것부터 쓴다', t.kart(b).items.join() === 'boost' && t.debug().bombs.length === 1);
   const wet = t.kart(a).hits;
-  t.step(10, () => t.drive(a, 30, 1.5));
+  t.step(15, () => t.drive(a, 27, 1.5));
   check('물폭탄은 앞 카트 자리에 떨어져 가둔다', t.kart(a).hits === wet + 1 && t.debug().bombs.length === 0);
   t.room.nitro(b);
   t.room.nitro(b);
@@ -189,6 +191,95 @@ for (const id of Object.keys(TRACKS)) {
   t.room.nitro(b);
   check('2초 안에는 게이지 부스터를 또 얻지 못한다', t.kart(b).items.length === 1);
   check('아이템이 없을 때 눌러도 아무 일 없다', t.room.use(a) === null && t.debug().missiles.length === 0);
+}
+
+// ── 부딪힘 ──
+{
+  const t = setup(['가', '나'], { bots: true });
+  t.go();
+  const [a, b] = t.ids;
+  const bot = t.debug().karts.find((k) => k.bot);
+  const wall = t.kart(a);
+  Object.assign(wall, { s: 40, lat: 0, v: 0, ...poseAt(t.debug().track, 40, 0) });
+  t.debug().karts.filter((k) => k.bot).forEach((k) => { k.s = k === bot ? 36.5 : -200; k.lat = 0; k.v = 25; k.aim = 0; k.aimUntil = 1e9; });
+  let through = 0;
+  const apart = () => t.debug().karts.forEach((k) => { if (k !== wall && Math.abs(k.s - wall.s) < 2 && Math.abs(k.lat - wall.lat) < 1.2) through += 1; });
+  t.step(1, () => {}); apart();
+  check('컴퓨터 카트가 서 있는 사람을 뚫고 지나가지 않는다', bot.s <= wall.s - 2.3 && bot.v < 10, `${bot.s.toFixed(1)} / ${bot.v.toFixed(1)}`);
+  const pushed = t.ticks[t.ticks.length - 1].e.find((e) => e.k === 'bump');
+  check('뒤에서 받힌 사람은 앞으로 밀린다', !!pushed && t.debug().karts[pushed.i] === wall && pushed.z > 5, JSON.stringify(pushed));
+  t.step(30, apart);
+  check('막히면 옆으로 비켜 지나간다', through === 0 && bot.s > wall.s + 5, `겹침 ${through}, ${bot.s.toFixed(1)}`);
+
+  const [s, v] = [t.kart(b).s, bot.v];
+  bot.s = s + 2; bot.lat = t.kart(b).lat;
+  t.step(1);
+  Object.assign(bot, { s: t.kart(b).s + 2.6, lat: t.kart(b).lat });
+  Object.assign(bot, poseAt(t.debug().track, bot.s, bot.lat));
+  const hitBot = { ...poseAt(t.debug().track, t.kart(b).s, t.kart(b).lat), v: 10, slip: 0, flags: 0, fix: t.kart(b).fix };
+  const before = bot.v;
+  t.room.move(b, { ...hitBot, bump: [t.debug().karts.indexOf(bot), Math.sin(hitBot.a) * 8, Math.cos(hitBot.a) * 8] });
+  check('사람이 뒤에서 받으면 컴퓨터 카트가 앞으로 밀린다', bot.v > before + 5, `${v.toFixed(1)}, ${before.toFixed(1)} → ${bot.v.toFixed(1)}`);
+
+  t.step(5);
+  const near = { ...poseAt(t.debug().track, t.kart(b).s + 1, t.kart(b).lat), v: 5, slip: 0, flags: 0, fix: wall.fix };
+  Object.assign(wall, { s: t.kart(b).s + 1, x: near.x, z: near.z });
+  t.room.move(a, { ...near, bump: [t.debug().karts.indexOf(t.kart(b)), 90, 0] });
+  t.step(1);
+  const event = t.ticks[t.ticks.length - 1].e.find((e) => e.k === 'bump');
+  check('사람끼리 부딪히면 상대 화면에 알리고, 지나친 힘은 줄인다', !!event && event.i === t.debug().karts.indexOf(t.kart(b)) && Math.hypot(event.x, event.z) <= 16.01, JSON.stringify(event));
+  t.step(5);
+  t.room.move(a, { ...near, fix: wall.fix, bump: [99, 5, 5] });
+  t.step(1);
+  check('없는 카트를 들이받았다는 말은 버린다', !t.ticks[t.ticks.length - 1].e.some((e) => e.k === 'bump'));
+}
+
+// ── 경고·위치 시각 ──
+{
+  const t = setup(['가', '나']);
+  t.go();
+  const [a, b] = t.ids;
+  t.step(20, () => t.drive(a, 30, 0));
+  t.kart(b).items = ['missile', 'bomb'];
+  t.room.use(b);
+  t.room.use(b);
+  t.step(1);
+  const tick = t.ticks[t.ticks.length - 1];
+  const target = t.debug().karts.indexOf(t.kart(a));
+  check('미사일과 물폭탄이 누구를 노리는지 알려 준다', tick.m[0][4] === target && tick.w[0][5] === target);
+  const k = t.kart(a);
+  const { clock } = t.debug();
+  t.room.move(a, { x: k.x, z: k.z, a: k.a, v: 0, slip: 0, flags: 0, fix: k.fix, t: clock - 60 });
+  t.step(1);
+  check('위치가 얼마나 묵었는지 같이 보낸다', t.ticks[t.ticks.length - 1].k[target][12] === 160, t.ticks[t.ticks.length - 1].k[target][12]);
+  t.room.move(a, { x: k.x, z: k.z, a: k.a, v: 0, slip: 0, flags: 0, fix: k.fix, t: clock + 99999 });
+  t.step(1);
+  check('앞선 시각을 보내도 지금으로 본다', t.ticks[t.ticks.length - 1].k[target][12] === 100);
+}
+
+// ── 1등을 한 뒤 ──
+{
+  const t = setup(['가'], { bots: true });
+  t.go();
+  const me = t.kart(t.ids[0]);
+  t.debug().karts.forEach((k) => { if (k.bot) k.s = TRACKS.meadow.length * 3 - 150 * (1 + k.slot * 3); });
+  me.s = TRACKS.meadow.length * 3 - 3; me.lap = 2; Object.assign(me, poseAt(TRACKS.meadow, me.s));
+  t.step(2, () => t.drive(t.ids[0], 30));
+  t.step(40);
+  check('사람이 1위로 들어와도 컴퓨터 카트를 기다린다', me.finishedAt !== null && t.state().phase === 'playing');
+  t.step(65);
+  const { result } = t.state();
+  check('10초가 지나면 끝나고, 못 들어온 컴퓨터 카트에는 예상 기록을 적는다', !!result && result.ranking.every((r) => r.time > 0) && result.ranking.some((r) => r.about) && !result.ranking[0].about
+    && result.ranking.every((r, i, all) => !i || r.time >= all[i - 1].time), result && JSON.stringify(result.ranking));
+  check('결과 문구의 조사가 맞다', /님이 1위로/.test(result.message));
+  const bots = setup(['가'], { bots: true });
+  bots.go();
+  bots.debug().karts.forEach((k) => { if (k.bot) k.finishedAt = 1 + k.slot; });
+  const slow = bots.kart(bots.ids[0]);
+  slow.s = TRACKS.meadow.length * 3 - 3; slow.lap = 2; Object.assign(slow, poseAt(TRACKS.meadow, slow.s));
+  bots.step(2, () => bots.drive(bots.ids[0], 30));
+  bots.step(30);
+  check('모두 들어왔으면 곧 끝나고, 컴퓨터가 이기면 "봇이"라고 쓴다', bots.state().phase === 'result' && /봇이 1위로/.test(bots.state().result.message), bots.state().result && bots.state().result.message);
 }
 
 // ── 화면 가림·끊김 ──

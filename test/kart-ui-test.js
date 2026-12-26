@@ -92,7 +92,8 @@ async function enter(browser, nickname, options) {
   const browser = await chromium.launch();
   try {
     const page = await enter(browser, '김하늘', { viewport: { width: 1000, height: 700 } });
-    for (const track of ['snow', 'desert', 'meadow']) {
+    check('트랙이 여섯 개다', (await page.locator('#tracks button').count()) === 6);
+    for (const track of ['beach', 'city', 'volcano', 'snow', 'desert', 'meadow']) {
       await page.click(`[data-track=${track}]`);
       await page.waitForSelector(`[data-track=${track}][aria-pressed=true]`);
       await wait(600);
@@ -111,11 +112,17 @@ async function enter(browser, nickname, options) {
     await wait(1200);
     check('카운트다운이 보인다', /^[123]$/.test(await page.textContent('#count')));
     await shot(page, 'countdown');
+    // 출발 부스터: "2"가 떠 있을 때 눌러 출발할 때까지 누르고 있는다
+    await page.waitForFunction(() => document.getElementById('count').textContent === '2', null, { timeout: 4000 });
+    await page.keyboard.down('ArrowUp');
+    await page.waitForFunction(() => /출발 부스터!/.test(document.getElementById('banner').textContent), null, { timeout: 4000 }).then(() => check('"2"가 떠 있을 때 ↑를 누르고 있으면 출발 부스터', true), () => check('"2"가 떠 있을 때 ↑를 누르고 있으면 출발 부스터', false));
     await page.evaluate(() => { window.autopilot = true; });
     await wait(9000);
     await shot(page, 'race');
     check('출발한 뒤에는 카운트다운이 사라진다', !(await page.isVisible('#count')));
-    check('키를 누르면 달린다', Number(await page.textContent('#speed')) > 60, await page.textContent('#speed'));
+    // 마침 아이템에 맞거나 부딪혀 느린 순간일 수 있으니 조금 기다려 본다.
+    const fast = await page.waitForFunction(() => Number(document.getElementById('speed').textContent) > 60, null, { timeout: 6000 }).then(() => true, () => false);
+    check('키를 누르면 달린다', fast, await page.textContent('#speed'));
 
     // 구경꾼: 진행 중에 들어온 폰
     const phone = await enter(browser, '박서준', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -137,6 +144,8 @@ async function enter(browser, nickname, options) {
     check('드리프트로 게이지를 채워 부스터를 얻는다', await page.evaluate(() => window.seen.nitros > 0));
     await shot(page, 'result');
 
+    check('컴퓨터 카트의 기록도 모두 나온다', result.ranking.every((r) => r.time !== null));
+
     // 폰: 구경하던 사람이 다음 경주를 뛴다
     await page.evaluate(() => { window.autopilot = false; });
     await phone.click('#start:not([disabled])');
@@ -147,6 +156,22 @@ async function enter(browser, nickname, options) {
       return Math.round(box.width) === 390 && Math.round(box.bottom) === 844 && document.documentElement.scrollWidth <= 390;
     }));
     await wait(4500);
+    // Ctrl(아이템)을 누른 채 W를 눌러도 가속되고, 달리는 중에 탭이 닫히려 하면 한 번 묻는다.
+    await page.keyboard.up('ArrowUp');
+    await wait(1500);
+    const still = Number(await page.textContent('#speed'));
+    await page.keyboard.down('Control');
+    await page.keyboard.down('w');
+    await wait(900);
+    check('Ctrl을 누른 채 W로 가속할 수 있다', Number(await page.textContent('#speed')) > still, `${still} → ${await page.textContent('#speed')}`);
+    check('Ctrl+W가 탭을 닫는다고 알려 준다', /Ctrl\+W/.test(await page.textContent('#banner')));
+    await page.keyboard.up('w');
+    await page.keyboard.up('Control');
+    let asked = '';
+    page.once('dialog', (dialog) => { asked = dialog.type(); dialog.dismiss(); });
+    await page.close({ runBeforeUnload: true });
+    await wait(500);
+    check('달리는 중에 탭을 닫으려 하면 나갈지 물어본다', asked === 'beforeunload' && !page.isClosed(), asked);
     const before = await phone.evaluate(() => window.seen.move);
     const cdp = await phone.context().newCDPSession(phone);
     const center = (key) => phone.evaluate((k) => { const r = document.querySelector(`#pad [data-key=${k}]`).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, key);
