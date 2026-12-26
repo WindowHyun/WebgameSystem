@@ -71,13 +71,22 @@ function spy() {
   }, 40);
 }
 
-async function enter(browser, nickname, options) {
+// 갤럭시 폰은 S펜 때문에 "hover가 된다, 정밀 포인터다"라고 답한다. 그래도 패드가 나와야 한다.
+const GALAXY = 'Mozilla/5.0 (Linux; Android 14; SM-S928N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36';
+function answersHover() {
+  const real = window.matchMedia.bind(window);
+  window.matchMedia = (query) => (/hover|pointer/.test(query)
+    ? { matches: /hover: hover|pointer: fine/.test(query), addEventListener() {}, addListener() {} } : real(query));
+}
+
+async function enter(browser, nickname, options, init) {
   const context = await browser.newContext(options || {});
   const page = await context.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') page.errors.push(m.text()); });
   await page.addInitScript(spy);
+  if (init) await page.addInitScript(init);
   await page.goto(`http://127.0.0.1:${PORT}/`);
   await page.fill('#nickname', nickname);
   await page.press('#nickname', 'Enter');
@@ -125,7 +134,7 @@ async function enter(browser, nickname, options) {
     check('키를 누르면 달린다', fast, await page.textContent('#speed'));
 
     // 구경꾼: 진행 중에 들어온 폰
-    const phone = await enter(browser, '박서준', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const phone = await enter(browser, '박서준', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: GALAXY }, answersHover);
     await phone.waitForSelector('#join-next', { state: 'visible' });
     check('진행 중에 들어온 사람은 구경하며 다음 판을 예약할 수 있다', await phone.isVisible('#hud') && !(await phone.isVisible('#pad')));
     await wait(1500);
