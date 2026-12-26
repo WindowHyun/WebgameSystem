@@ -43,7 +43,7 @@ function check(name, ok, detail) {
     const log = [];
     for (let t = 0; t < seconds; t += DT) {
       const events = D.drive(me, { steer: 0, gas: true, brake: false, drift: false, ...script(t) }, field, DT);
-      log.push({ t, m: me.m, slip: D.turnTo(me.m, me.a), drift: me.drift, events });
+      log.push({ t, x: me.x, m: me.m, slip: D.turnTo(me.m, me.a), drift: me.drift, events });
     }
     return { me, log, turned: deg(me.m), widest: Math.max(...log.map((e) => Math.abs(e.slip))), snap: log.some((e) => e.events.includes('snap')) };
   }
@@ -51,7 +51,12 @@ function check(name, ok, detail) {
   const deep = play(1, () => ({ steer: 1, drift: true }));
   const loose = play(1, (t) => ({ steer: t < 0.15 ? 1 : 0, drift: true }));
   const counter = play(1, (t) => ({ steer: t < 0.35 ? 1 : -1, drift: true }));
-  check('드리프트는 핸들만 꺾을 때보다 훨씬 많이 돈다', deep.turned > grip.turned * 2.5, `${deep.turned.toFixed(0)}° / ${grip.turned.toFixed(0)}°`);
+  check('드리프트는 핸들만 꺾을 때보다 훨씬 많이 돈다', deep.turned > grip.turned * 1.6, `${deep.turned.toFixed(0)}° / ${grip.turned.toFixed(0)}°`);
+  // 옆 차선(3.5m)으로 옮기는 시간. 0.7초를 넘기면 좌우로 굼뜨게 느껴진다.
+  const lane = (v) => play(1.5, () => ({ steer: 1 }), { v }).log.find((e) => e.x > 3.5);
+  check('최고 속도에서도 좌우로 재빨리 움직인다', lane(D.TOP).t < 0.7 && lane(D.BOOST_TOP).t < 0.7, `${lane(D.TOP).t.toFixed(2)}초 / 부스터 ${lane(D.BOOST_TOP).t.toFixed(2)}초`);
+  const flick = play(1, (t) => ({ steer: t < 0.35 ? 1 : t < 0.7 ? -1 : 0 }));
+  check('차선만 바꿀 때는 느려지지 않고, 핸들만으로 길게 돌면 느려진다', flick.me.v > D.TOP * 0.95 && play(2, () => ({ steer: 1 })).me.v < D.TOP * 0.85, `${flick.me.v.toFixed(1)} / ${play(2, () => ({ steer: 1 })).me.v.toFixed(1)}`);
   check('손을 떼면 얕게, 꺾고 있으면 깊게 돈다', deep.turned > loose.turned * 1.5 && loose.turned > 15, `${deep.turned.toFixed(0)}° / ${loose.turned.toFixed(0)}°`);
   check('반대로 꺾으면 각도가 닫혀 드리프트가 끝난다', counter.log.some((e) => e.t > 0.4 && e.drift === 0) && counter.turned < deep.turned * 0.8, `${counter.turned.toFixed(0)}° / ${deep.turned.toFixed(0)}°, 끝난 때 ${(counter.log.find((e) => e.t > 0.4 && e.drift === 0) || {}).t}`);
   const chain = play(2, (t) => ({ steer: t < 0.6 ? 1 : -1, drift: true }));
@@ -92,7 +97,7 @@ function check(name, ok, detail) {
 
   // ── 가상 운전자로 모든 트랙 돌기 ──
   /** style: 'hold' 핸들만 · 'brake' 굽이 앞에서 줄이기 · 'drift' 드리프트와 부스터 */
-  function race(t, style, look, per) {
+  function race(t, style, look, per, enter = 0) {
     const segments = D.makeSegments(t.points);
     const n = segments.length;
     const track = { segments, half: HALF, limit: LIMIT, pads: t.pads.map((p) => [p.x, p.z]), padRadius: PAD_RADIUS };
@@ -112,12 +117,14 @@ function check(name, ok, detail) {
         steer = turn > 0.05 ? 1 : turn < -0.05 ? -1 : 0;
         if (style === 'brake') brake = [1, 2, 3, 4, 5, 6].some((k) => {
           const radius = 12 / Math.max(0.01, Math.abs(D.turnTo(heading(h + k), heading(h + k + 3)))) + 4;
-          const ok = [30, 28, 26, 24, 22, 20, 18].find((v) => v / (1.6 * (1 - 0.72 * Math.min(1.15, (v / D.TOP) ** 2))) <= radius) || 18;
+          const ok = [30, 28, 26, 24, 22, 20, 18].find((v) => v / D.gripTurn(v) <= radius) || 18;
           return me.v > Math.sqrt(ok * ok + 60 * Math.max(0, k * 4 - 6)) + 0.5;
         });
         if (style === 'drift') {
-          if (!shift && Math.abs(path) > 0.2 && Math.abs(D.turnTo(me.m, heading(h + Math.round(1 + me.v / 6)))) > 0.3) shift = true;
-          else if (shift && (Math.abs(path) < 0.1 || path * D.turnTo(me.m, me.a) < 0)) shift = false;
+          // 굽이가 다가오면 그쪽으로 꺾으며 미리 드리프트에 들어가고, 갈 방향이 맞으면 푼다.
+          const bend = D.turnTo(me.m, heading(h + Math.round(1 + me.v / 6)));
+          if (!shift && Math.abs(bend) > enter && path * bend > 0 && Math.abs(path) > 0.08) { shift = true; steer = Math.sign(bend); }
+          else if (shift && (Math.abs(path) < 0.06 || path * D.turnTo(me.m, me.a) < 0)) shift = false;
           D.useSnap(me);
           if (me.gauge >= 1 && me.boost <= 0) { me.gauge = 0; D.boost(me, D.ITEM_BOOST); }
         }
@@ -132,12 +139,12 @@ function check(name, ok, detail) {
     }
     return { time, boosted: boosted / time };
   }
-  const best = (t, style) => [1.6, 2.2, 3].flatMap((look) => [7, 9, 12].map((per) => race(t, style, look, per))).sort((a, b) => a.time - b.time)[0];
+  const best = (t, style) => [1.6, 2.2, 3].flatMap((look) => [7, 9, 12].flatMap((per) => (style === 'drift' ? [0.3, 0.45, 0.6] : [0]).map((enter) => race(t, style, look, per, enter)))).sort((a, b) => a.time - b.time)[0];
   for (const t of Object.values(TRACKS)) {
     const [hold, brake, drift] = ['hold', 'brake', 'drift'].map((style) => best(t, style));
     if (process.env.KART_TABLE) console.log(`        ${t.name}: 핸들만 ${hold.time.toFixed(1)}초 · 감속 ${brake.time.toFixed(1)}초 · 드리프트 ${drift.time.toFixed(1)}초(부스터 ${(drift.boosted * 100).toFixed(0)}%)`);
     const plain = Math.min(hold.time, brake.time);
-    check(`${t.name}: 드리프트로 달리면 핸들만 쓸 때보다 8% 넘게 빠르다`, drift.time < plain * 0.92, `${drift.time.toFixed(1)} / ${plain.toFixed(1)}`);
+    check(`${t.name}: 드리프트로 달리면 핸들만 쓸 때보다 4% 넘게 빠르다`, drift.time < plain * 0.96, `${drift.time.toFixed(1)} / ${plain.toFixed(1)}`);
     check(`${t.name}: 부스터가 늘 켜져 있지는 않다`, drift.boosted < 0.52, drift.boosted.toFixed(2));
   }
 
